@@ -1,183 +1,200 @@
 #!/usr/bin/env python3
-import os
 import gc
+import os
 import traceback
 
-import rclpy
 import numpy as np
-from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
-from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Image
-
+import rclpy
+import torch
+from ament_index_python.packages import get_package_share_directory
 from cv_bridge import CvBridge
+from rcl_interfaces.msg import SetParametersResult
+from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
+from rclpy.qos import QoSProfile, HistoryPolicy, ReliabilityPolicy
+from sensor_msgs.msg import Image, CompressedImage
 from ultralytics import YOLO
-from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
+
 from auv_interfaces.msg import DetectionArray
-from my_py_pkg.debug_helper import draw_debug
-from my_py_pkg.yolo_helper import get_detections
+from utils.debug_helper import draw_debug, build_compressed_msg
+from utils.yolo_helper import get_detections
+
+NO_TASK = 'none'
+YOLO_TASKS = {'bbox': 'detect', 'obb': 'obb', 'keypoint': 'pose'}
+
+LATEST_ONLY_QOS = QoSProfile(history=HistoryPolicy.KEEP_LAST, depth=1,
+                             reliability=ReliabilityPolicy.BEST_EFFORT)
+DETECTION_QOS = QoSProfile(history=HistoryPolicy.KEEP_LAST, depth=5,
+                           reliability=ReliabilityPolicy.RELIABLE)
 
 
 class UniversalYoloLifecycleNode(LifecycleNode):
     def __init__(self):
         super().__init__('universal_yolo_node')
-        self.get_logger().info('YOLO Lifecycle node başlatıldı.')
 
-        self.declare_parameter('model_name', '/home/zeynep/Desktop/resimler/runs/pose/gate_pose_model/weights/best.pt')
-        self.declare_parameter('model_type', 'keypoint')
+        self.declare_parameter('models_dir', '')  # '' -> share/auv_vision/models
         self.declare_parameter('image_topic', '/camera/camera/color/image_raw')
-        self.declare_parameter('tracker_config', 'botsort.yaml')
-        self.declare_parameter('detections_topic', '/yolo_detections')
-        self.declare_parameter('package_name', 'auv_vision')
+        self.declare_parameter('detections_topic', '/yolo/detections')
+        self.declare_parameter('debug_image_topic', '/yolo/debug_image')
+        self.declare_parameter('debug_compressed', True)
+        self.declare_parameter('debug_jpeg_quality', 50)
 
-        self.model = None
-        self.model_type = 'keypoint'
-        self.tracker_path = 'botsort.yaml'
+        self.declare_parameter('task', NO_TASK)
+        self.declare_parameter('model', '')
+        self.declare_parameter('model_type', 'bbox')
+        self.declare_parameter('conf', 0.5)
+
         self.bridge = CvBridge()
-        self.class_names = {}
-        self.is_active = False
-
+        self.model = None
+        self.loaded = None
+        self.conf = self.get_parameter('conf').value
+        self.configured = False
         self.image_sub = None
-        self.target_publisher = None
-        self.debug_publisher = None
+        self.det_pub = None
+        self.debug_pub = None
 
-    def _share_dir(self):
-        pkg = self.get_parameter('package_name').get_parameter_value().string_value
-        try:
-            return get_package_share_directory(pkg)
-        except PackageNotFoundError:
-            self.get_logger().warn(f"'{pkg}' paketi bulunamadı (share dizini yok).")
-            return None
+        # Tüm declare_parameter'lardan sonra kaydedilmeli.
+        self.add_on_set_parameters_callback(self._on_set_parameters)
 
-    def _resolve_model_path(self, model_name: str, share_dir) -> str:
-        model_name = os.path.expanduser(model_name)
-        if os.path.isabs(model_name):
-            path = model_name
-        elif share_dir is not None:
-            path = os.path.join(share_dir, 'model', model_name)
-        else:
-            path = model_name
+    # ---------------------------------------------------------------- görev / model
+
+    def _on_set_parameters(self, params):
+        new = {p.name: p.value for p in params}
+        if 'conf' in new and not 0.0 < new['conf'] <= 1.0:
+            return SetParametersResult(successful=False, reason=f"conf={new['conf']} (0, 1] olmalı")
+
+        if 'task' in new and self.configured:
+            def value(name):
+                return new[name] if name in new else self.get_parameter(name).value
+            try:
+                self._switch(new['task'], value('model'), value('model_type'), value('conf'))
+            except Exception as e:
+                self.get_logger().error(f'Görev geçişi başarısız: {e}\n{traceback.format_exc()}')
+                current = self.loaded[0] if self.loaded else NO_TASK
+                return SetParametersResult(
+                    successful=False, reason=f"{e} (node şu an '{current}' görevinde)")
+
+        if 'conf' in new:
+            self.conf = new['conf']
+        return SetParametersResult(successful=True)
+
+    def _model_path(self, model):
+        if os.path.isabs(model):
+            return model
+        models_dir = (self.get_parameter('models_dir').value
+                      or os.path.join(get_package_share_directory('auv_vision'), 'models'))
+        return os.path.join(models_dir, model)
+
+    def _switch(self, task, model, model_type, conf):
+        if task == NO_TASK:
+            self._unload_model()
+            return
+
+        path = self._model_path(model)
+        if self.loaded == (task, path, model_type):
+            return
+        if model_type not in YOLO_TASKS:
+            raise ValueError(f"model_type '{model_type}' geçersiz, {list(YOLO_TASKS)} olmalı")
         if not os.path.isfile(path):
-            raise FileNotFoundError(f"Model dosyası bulunamadı: {path}")
-        return path
+            raise FileNotFoundError(f'Model dosyası yok: {path}')
 
-    def _resolve_tracker_path(self, tracker_file: str, share_dir) -> str:
-        tracker_file = os.path.expanduser(tracker_file)
-        if os.path.isabs(tracker_file) and os.path.isfile(tracker_file):
-            return tracker_file
-        if share_dir is not None:
-            candidate = os.path.join(share_dir, 'config', tracker_file)
-            if os.path.isfile(candidate):
-                return candidate
+        self._unload_model()
+        self.get_logger().info(f"'{task}' yükleniyor: {path} ({model_type})")
+        new_model = YOLO(path, task=YOLO_TASKS[model_type])
+        if new_model.task != YOLO_TASKS[model_type]:
+            raise ValueError(f"model_type '{model_type}' verildi ama model '{new_model.task}' tipinde")
+        new_model.predict(np.zeros((480, 640, 3), np.uint8), verbose=False, conf=conf)
 
-        self.get_logger().warn(
-            f"Tracker config paket içinde bulunamadı, Ultralytics varsayılanı kullanılacak: {tracker_file}")
-        return tracker_file
+        self.model = new_model
+        self.loaded = (task, path, model_type)
+        self.get_logger().info(f"'{task}' hazır. Sınıflar: {list(new_model.names.values())}")
 
-    # LİFECYCLE BAŞLANGIÇ
+    def _unload_model(self):
+        self.model = None 
+        self.loaded = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    # ---------------------------------------------------------------- lifecycle
+
+    def _release(self):
+        self.configured = False
+        if self.image_sub is not None:
+            self.destroy_subscription(self.image_sub)
+            self.image_sub = None
+        for pub in (self.det_pub, self.debug_pub):
+            if pub is not None:
+                self.destroy_lifecycle_publisher(pub)
+        self.det_pub = self.debug_pub = None
+        self._unload_model()
 
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
-        self.get_logger().info('Yapılandırılıyor (Configuring)...')
         try:
-            det_topic = self.get_parameter('detections_topic').get_parameter_value().string_value
-            self.target_publisher = self.create_lifecycle_publisher(
-                DetectionArray, det_topic, qos_profile=qos_profile_sensor_data)
-            self.debug_publisher = self.create_lifecycle_publisher(
-                Image, '/yolo_debug_image', qos_profile=qos_profile_sensor_data)
+            self.det_pub = self.create_lifecycle_publisher(
+                DetectionArray, self.get_parameter('detections_topic').value, DETECTION_QOS)
+            topic = self.get_parameter('debug_image_topic').value
+            if self.get_parameter('debug_compressed').value:
+                self.debug_pub = self.create_lifecycle_publisher(
+                    CompressedImage, topic + '/compressed', LATEST_ONLY_QOS)
+            else:
+                self.debug_pub = self.create_lifecycle_publisher(Image, topic, LATEST_ONLY_QOS)
 
-            share_dir = self._share_dir()
-            model_name = self.get_parameter('model_name').get_parameter_value().string_value
-            self.model_type = self.get_parameter('model_type').get_parameter_value().string_value
-            tracker_file = self.get_parameter('tracker_config').get_parameter_value().string_value
-
-            model_path = self._resolve_model_path(model_name, share_dir)
-            self.tracker_path = self._resolve_tracker_path(tracker_file, share_dir)
-            yolo_task = 'pose' if self.model_type == 'keypoint' else (
-                'obb' if self.model_type == 'obb' else 'detect')
-
-            self.get_logger().info(f'Model yükleniyor: {model_path} (task={yolo_task})')
-            self.model = YOLO(model_path, task=yolo_task)
-            self.class_names = self.model.names
-
-            self.get_logger().info('Model ısıtılıyor...')
-            dummy_image = np.zeros((480, 640, 3), dtype=np.uint8)
-            self.model(dummy_image, verbose=False, conf=0.5)
-            self.get_logger().info('Yapılandırma tamamlandı.')
+            p = {n: self.get_parameter(n).value for n in ('task', 'model', 'model_type', 'conf')}
+            self._switch(p['task'], p['model'], p['model_type'], p['conf'])
         except Exception as e:
             self.get_logger().error(f'Configure başarısız: {e}\n{traceback.format_exc()}')
-            self.model = None
+            self._release()
             return TransitionCallbackReturn.FAILURE
-
+        self.configured = True
         return TransitionCallbackReturn.SUCCESS
 
     def on_activate(self, state: LifecycleState) -> TransitionCallbackReturn:
-        self.get_logger().info('Aktive ediliyor (Activating)...')
-        try:
-            image_topic = self.get_parameter('image_topic').get_parameter_value().string_value
-            self.image_sub = self.create_subscription(
-                Image, image_topic, self.image_callback, qos_profile_sensor_data)
-            self.is_active = True
-            return super().on_activate(state)
-        except Exception as e:
-            self.get_logger().error(f'Aktivasyon başarısız: {e}\n{traceback.format_exc()}')
-            self.is_active = False
-            return TransitionCallbackReturn.FAILURE
+        self.image_sub = self.create_subscription(
+            Image, self.get_parameter('image_topic').value, self.image_callback, LATEST_ONLY_QOS)
+        return super().on_activate(state)
 
     def on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn:
-        self.get_logger().info('Deaktive ediliyor (Deactivating)...')
-        self.is_active = False
         if self.image_sub is not None:
             self.destroy_subscription(self.image_sub)
             self.image_sub = None
         return super().on_deactivate(state)
 
     def on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn:
-        self.get_logger().info('Temizleniyor (Cleaning up)...')
-        self.is_active = False
-        if self.image_sub is not None:
-            self.destroy_subscription(self.image_sub)
-            self.image_sub = None
-        if self.target_publisher is not None:
-            self.destroy_publisher(self.target_publisher)
-            self.target_publisher = None
-        if self.debug_publisher is not None:
-            self.destroy_publisher(self.debug_publisher)
-            self.debug_publisher = None
-
-        del self.model
-        self.model = None
-        self.class_names = {}
-        gc.collect()
+        self._release()
         return TransitionCallbackReturn.SUCCESS
 
     def on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn:
-        self.get_logger().info('Kapatılıyor (Shutting down)...')
-        self.on_cleanup(state)
+        self._release()
         return TransitionCallbackReturn.SUCCESS
 
-    # LİFECYCLE BİTİŞ
+    def on_error(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self._release()
+        return TransitionCallbackReturn.SUCCESS
 
-    def image_callback(self, msg):
-        model = self.model
-        if not self.is_active or model is None:
-            return
+    # ---------------------------------------------------------------- inference
+
+    def image_callback(self, msg: Image):
+        if self.model is None:
+            return  # görev 'none'
+        task, _, model_type = self.loaded
         try:
-            frame = self.bridge.imgmsg_to_cv2(msg, "bgr8")
-            results = model.track(
-                frame,
-                persist=True,
-                tracker=self.tracker_path,
-                verbose=False,
-                conf=0.5,
-            )
+            frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+            results = self.model.predict(frame, verbose=False, conf=self.conf)
 
-            detections_msg = get_detections(results[0], msg.header, self.class_names, self.model_type)
-            self.target_publisher.publish(detections_msg)
+            det_msg = get_detections(results[0], msg.header, self.model.names, model_type)
+            det_msg.task = task
+            self.det_pub.publish(det_msg)
 
-            debug_frame = draw_debug(frame.copy(), results, detections_msg, self.model_type)
-            if debug_frame is not None:
-                debug_msg = self.bridge.cv2_to_imgmsg(debug_frame, encoding="bgr8")
-                debug_msg.header = msg.header
-                self.debug_publisher.publish(debug_msg)
+            if self.debug_pub.get_subscription_count() > 0:
+                debug = draw_debug(frame, results, det_msg, model_type)
+                if self.debug_pub.msg_type is CompressedImage:
+                    out = build_compressed_msg(
+                        debug, msg.header, self.get_parameter('debug_jpeg_quality').value)
+                else:
+                    out = self.bridge.cv2_to_imgmsg(debug, encoding='bgr8')
+                    out.header = msg.header
+                if out is not None:
+                    self.debug_pub.publish(out)
         except Exception as e:
             self.get_logger().error(f'image_callback hatası: {e}\n{traceback.format_exc()}')
 
