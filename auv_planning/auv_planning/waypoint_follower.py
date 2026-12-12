@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Waypoint follower for the Nautronics AUV.
 
-Adim 3: tek bir hedef noktaya (x, y, z, yaw) dort ayri PID ile gider.
+Tek bir hedef noktaya (x, y, z, yaw) dort ayri PID ile gider. Hedef
+parametrelerden okunur. path_follower bu sinifi miras alir ve hedefi
+get_target() ile kendisi uretir.
 
 Konvansiyon: tum hesaplar ROS ENU/FLU'da yapilir (x ileri, y sol, z yukari,
 pozitif yaw saat yonunun tersi). thruster_mixer angular.z'yi ters yorumladigi
@@ -68,8 +70,8 @@ class PID:
 
 class WaypointFollower(Node):
 
-    def __init__(self):
-        super().__init__('waypoint_follower')
+    def __init__(self, node_name='waypoint_follower'):
+        super().__init__(node_name)
 
         # Baglanti
         self.declare_parameter('odom_topic', '/odometry/filtered')
@@ -99,9 +101,9 @@ class WaypointFollower(Node):
         self.declare_parameter('kp_z', 0.6)
         self.declare_parameter('ki_z', 0.1)
         self.declare_parameter('kd_z', 0.3)
-        self.declare_parameter('kp_yaw', 0.2)           # rad hata basina
+        self.declare_parameter('kp_yaw', 0.3)           # rad hata basina
         self.declare_parameter('ki_yaw', 0.0)
-        self.declare_parameter('kd_yaw', 0.0)
+        self.declare_parameter('kd_yaw', 0.0)           # 0.2 simde titresim yapti
 
         # Sinirlar
         self.declare_parameter('max_xy', 0.2)
@@ -116,6 +118,7 @@ class WaypointFollower(Node):
 
         self.pose = None        # (x, y, z, yaw)       odom, ENU
         self.vel = None         # (vx, vy, vz, wz)     govde, FLU
+        self.target = None      # (x, y, z, yaw)       son kullanilan hedef
         self.last_odom_time = None
         self.last_step_time = None
         self.was_enabled = False
@@ -133,7 +136,7 @@ class WaypointFollower(Node):
         self.create_timer(1.0, self.print_state)
 
         self.get_logger().info(
-            f'waypoint_follower: {odom_topic} -> {cmd_topic} @ {rate} Hz')
+            f'{node_name}: {odom_topic} -> {cmd_topic} @ {rate} Hz')
 
     def p(self, name):
         return self.get_parameter(name).value
@@ -164,6 +167,18 @@ class WaypointFollower(Node):
         for pid in (self.pid_fwd, self.pid_left, self.pid_z, self.pid_yaw):
             pid.reset()
         self.reached = False
+
+    # ------------------------------------------------- alt siniflar degistirir
+
+    def on_enable(self):
+        """enabled false -> true gecisinde bir kez cagrilir."""
+        if self.p('hold_on_enable'):
+            self.hold_current_pose()
+
+    def get_target(self):
+        """Bu adimin hedefi: (x, y, z, yaw_rad) ya da None (dur)."""
+        return (float(self.p('target_x')), float(self.p('target_y')),
+                float(self.p('target_z')), math.radians(float(self.p('target_yaw_deg'))))
 
     def hold_current_pose(self):
         x, y, _, yaw = self.pose
@@ -198,8 +213,7 @@ class WaypointFollower(Node):
 
         if not self.was_enabled:
             self.reset_pids()
-            if self.p('hold_on_enable'):
-                self.hold_current_pose()
+            self.on_enable()
             self.get_logger().info('Etkin: hedefe gidiliyor.')
         self.was_enabled = True
 
@@ -209,6 +223,12 @@ class WaypointFollower(Node):
             self.get_logger().warn(
                 f'Odometri {age:.2f} s eski, duruldu.', throttle_duration_sec=2.0)
             return
+
+        target = self.get_target()
+        if target is None:
+            self.stop()
+            return
+        self.target = target
 
         # dt: sim zamaninda olculen, makul aralikta.
         if self.last_step_time is None:
@@ -220,13 +240,14 @@ class WaypointFollower(Node):
 
         x, y, z, yaw = self.pose
         vx, vy, vz, wz = self.vel
+        tx, ty, tz, tyaw = target
 
         # Hatalar
-        ex_w = float(self.p('target_x')) - x
-        ey_w = float(self.p('target_y')) - y
+        ex_w = tx - x
+        ey_w = ty - y
         e_fwd, e_left = world_to_body(ex_w, ey_w, yaw)
-        e_z = float(self.p('target_z')) - z
-        e_yaw = wrap_angle(math.radians(float(self.p('target_yaw_deg'))) - yaw)
+        e_z = tz - z
+        e_yaw = wrap_angle(tyaw - yaw)
 
         i_lim = float(self.p('i_limit'))
         max_xy = float(self.p('max_xy'))
@@ -263,17 +284,16 @@ class WaypointFollower(Node):
             return
         x, y, z, yaw = self.pose
         msg = f'x={x:6.2f} y={y:6.2f} z={z:5.2f} yaw={math.degrees(yaw):6.1f}'
-        if self.p('enabled'):
-            tx, ty = float(self.p('target_x')), float(self.p('target_y'))
-            msg += (f' | hedef ({tx:.1f}, {ty:.1f}, {float(self.p("target_z")):.1f}, '
-                    f'{float(self.p("target_yaw_deg")):.0f})'
+        if self.p('enabled') and self.target is not None:
+            tx, ty, tz, tyaw = self.target
+            msg += (f' | hedef ({tx:.1f}, {ty:.1f}, {tz:.1f}, {math.degrees(tyaw):.0f})'
                     f' mesafe={math.hypot(tx - x, ty - y):.2f}')
         self.get_logger().info(msg)
 
 
-def main(args=None):
+def run(node_class, args=None):
     rclpy.init(args=args)
-    node = WaypointFollower()
+    node = node_class()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
@@ -285,6 +305,10 @@ def main(args=None):
             pass
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def main(args=None):
+    run(WaypointFollower, args)
 
 
 if __name__ == '__main__':
