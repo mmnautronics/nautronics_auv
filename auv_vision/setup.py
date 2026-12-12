@@ -33,7 +33,8 @@ setup(
         'pnp_solver_ippe = auv_vision.pnp_solver_ippe:main',
         'bbox_pnp_solver = auv_vision.bbox_pnp_solver:main',
         'camera_info_publisher = auv_vision.camera_info_publisher:main',
-        'universal_yolo_node = auv_vision.universal_yolo_node:main'
+        'universal_yolo_node = auv_vision.universal_yolo_node:main',
+        'gate_estimation_node = auv_vision.gate_estimation_node:main',
     ],
 	},
 )

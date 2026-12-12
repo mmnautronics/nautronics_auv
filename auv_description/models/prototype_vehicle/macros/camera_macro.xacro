@@ -28,13 +28,22 @@
       <child link="${name}_link"/>
       <origin xyz="${x} ${y} ${z}" rpy="${r} ${p} ${yaw}"/>
     </joint>
+    <!-- Optical frame (REP-103): X sag, Y asagi, Z ileri. Piksel/PnP
+         matematigi bu eksenlerde calisir; goruntu header.frame_id'si bu
+         frame olmali, ${name}_link (X ileri, Y sol, Z yukari) degil. -->
+    <link name="${name}_optical_frame"/>
+    <joint name="${name}_optical_joint" type="fixed">
+      <parent link="${name}_link"/>
+      <child link="${name}_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+    </joint>
     <gazebo reference="${name}_link">
       <material>Gazebo/${color}</material> <!-- Simülasyondaki Renk -->
       
       <sensor name="${name}" type="camera">
         <pose>0 0 0 0 0 0</pose>
         <!-- gz_frame_id, not frame_id: see the note in ping1d_macro.xacro. -->
-        <gz_frame_id>${name}_link</gz_frame_id>
+        <gz_frame_id>${name}_optical_frame</gz_frame_id>
         <camera>
           <!-- Publish intrinsics next to the image (<topic>/camera_info).
                Without this gz still derives a camera_info topic, but from the
