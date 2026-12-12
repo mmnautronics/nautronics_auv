@@ -49,6 +49,12 @@ def generate_launch_description():
         description='Simule DVL (auv_hardware/sim_dvl.launch.py) da baslasin'
     )
 
+    pressure_arg = DeclareLaunchArgument(
+        'pressure',
+        default_value='true',
+        description='Simule basinc sensoru (auv_hardware/sim_pressure.launch.py) da baslasin'
+    )
+
     use_rviz = LaunchConfiguration('rviz')
     use_sim_time = LaunchConfiguration('use_sim_time')
     world_file = PathJoinSubstitution([worlds_dir, LaunchConfiguration('world')])
@@ -126,6 +132,16 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('dvl')),
     )
 
+    # 8. Simule basinc sensoru - /sim/pressure (Pa) ve /sim/depth (m).
+    # SITL'den bagimsiz. Kapatmak icin: pressure:=false
+    sim_pressure = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory('auv_hardware'), 'launch', 'sim_pressure.launch.py')
+        ),
+        launch_arguments={'use_sim_time': use_sim_time}.items(),
+        condition=IfCondition(LaunchConfiguration('pressure')),
+    )
+
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -140,6 +156,7 @@ def generate_launch_description():
         sim_time_arg,
         world_arg,
         dvl_arg,
+        pressure_arg,
         robot_state_publisher,
         ros_gz_bridge,
         gz_sim,
@@ -147,6 +164,7 @@ def generate_launch_description():
         spawn_torpedo1,
         spawn_torpedo2,
         sim_dvl,
+        sim_pressure,
         SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1'),
         SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia'),
         SetEnvironmentVariable('GZ_SIM_RENDER_ENGINE', 'ogre2')
