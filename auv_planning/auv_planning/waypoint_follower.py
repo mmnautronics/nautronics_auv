@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Waypoint follower for the Nautronics AUV.
 
-Adim 2: sadece EKF'den durumu okur ve yazdirir. /cmd_vel yayinlamaz.
+Adim 3: tek bir hedef noktaya (x, y, z, yaw) dort ayri PID ile gider.
 
 Konvansiyon: tum hesaplar ROS ENU/FLU'da yapilir (x ileri, y sol, z yukari,
 pozitif yaw saat yonunun tersi). thruster_mixer angular.z'yi ters yorumladigi
 icin isaret sadece publish_cmd() icinde cevrilir.
+
+Hedef ve kazanclar her kontrol adiminda parametrelerden okunur, yani
+calisirken `ros2 param set /waypoint_follower <isim> <deger>` ile
+degistirilebilir.
 """
 
 import math
 
 import rclpy
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 
@@ -23,42 +28,125 @@ def yaw_from_quaternion(q):
     return math.atan2(siny_cosp, cosy_cosp)
 
 
+def wrap_angle(a):
+    """Aciyi (-pi, pi] araligina getirir. 350 deg hata -> -10 deg."""
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+def world_to_body(dx, dy, yaw):
+    """Odom cercevesindeki (dx, dy) farkini aracin govde eksenine cevirir.
+
+    Donus: (ileri, sol) bileseni.
+    """
+    c, s = math.cos(yaw), math.sin(yaw)
+    return c * dx + s * dy, -s * dx + c * dy
+
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+class PID:
+    """Basit PID.
+
+    Turev terimi hatanin turevinden degil, olculen hizdan alinir
+    (hedef sabitken d(hata)/dt = -hiz). EKF hizi zaten filtreledigi icin
+    gurultulu hata farki almaktan daha temiz.
+    """
+
+    def __init__(self):
+        self.integral = 0.0
+
+    def reset(self):
+        self.integral = 0.0
+
+    def step(self, error, velocity, dt, kp, ki, kd, i_limit, out_limit):
+        self.integral = clamp(self.integral + error * dt, -i_limit, i_limit)
+        u = kp * error + ki * self.integral - kd * velocity
+        return clamp(u, -out_limit, out_limit)
+
+
 class WaypointFollower(Node):
 
     def __init__(self):
         super().__init__('waypoint_follower')
 
+        # Baglanti
         self.declare_parameter('odom_topic', '/odometry/filtered')
         self.declare_parameter('cmd_topic', '/cmd_vel')
-        self.declare_parameter('rate', 20.0)        # kontrol dongusu [Hz]
-        self.declare_parameter('enabled', False)    # Adim 2'de hep False
+        self.declare_parameter('rate', 20.0)            # [Hz]
+        self.declare_parameter('odom_timeout', 0.5)     # [s]
 
-        odom_topic = self.get_parameter('odom_topic').value
-        cmd_topic = self.get_parameter('cmd_topic').value
-        rate = float(self.get_parameter('rate').value)
-        self.enabled = bool(self.get_parameter('enabled').value)
+        # Hedef (odom cercevesi, ENU). z negatif = su alti.
+        self.declare_parameter('enabled', False)
+        # Etkinlestirilince x, y ve yaw hedefini aracin o anki konumu yap
+        # (arac oldugu yerde target_z'ye dalar).
+        self.declare_parameter('hold_on_enable', True)
+        self.declare_parameter('target_x', 0.0)
+        self.declare_parameter('target_y', 0.0)
+        self.declare_parameter('target_z', -1.0)
+        self.declare_parameter('target_yaw_deg', 0.0)
 
-        self.pose = None    # (x, y, z, yaw)
+        # Varis toleranslari
+        self.declare_parameter('tol_xy', 0.3)           # [m]
+        self.declare_parameter('tol_z', 0.2)            # [m]
+        self.declare_parameter('tol_yaw_deg', 5.0)      # [deg]
+
+        # Kazanclar. Cikis -1..1 arasi /cmd_vel degeri.
+        self.declare_parameter('kp_xy', 0.3)
+        self.declare_parameter('ki_xy', 0.02)
+        self.declare_parameter('kd_xy', 0.3)
+        self.declare_parameter('kp_z', 0.6)
+        self.declare_parameter('ki_z', 0.1)
+        self.declare_parameter('kd_z', 0.3)
+        self.declare_parameter('kp_yaw', 0.2)           # rad hata basina
+        self.declare_parameter('ki_yaw', 0.0)
+        self.declare_parameter('kd_yaw', 0.0)
+
+        # Sinirlar
+        self.declare_parameter('max_xy', 0.2)
+        self.declare_parameter('max_z', 0.3)
+        self.declare_parameter('max_yaw', 0.2)
+        self.declare_parameter('i_limit', 2.0)          # integral siniri [hata*s]
+
+        odom_topic = self.p('odom_topic')
+        cmd_topic = self.p('cmd_topic')
+        rate = float(self.p('rate'))
+        self.dt_nominal = 1.0 / rate
+
+        self.pose = None        # (x, y, z, yaw)       odom, ENU
+        self.vel = None         # (vx, vy, vz, wz)     govde, FLU
+        self.last_odom_time = None
+        self.last_step_time = None
+        self.was_enabled = False
+        self.reached = False
+
+        self.pid_fwd = PID()
+        self.pid_left = PID()
+        self.pid_z = PID()
+        self.pid_yaw = PID()
 
         self.create_subscription(Odometry, odom_topic, self.on_odom, 10)
         self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
 
-        self.create_timer(1.0 / rate, self.control_step)
+        self.create_timer(self.dt_nominal, self.control_step)
         self.create_timer(1.0, self.print_state)
 
         self.get_logger().info(
-            f'waypoint_follower: {odom_topic} -> {cmd_topic} @ {rate} Hz, '
-            f'enabled={self.enabled}')
+            f'waypoint_follower: {odom_topic} -> {cmd_topic} @ {rate} Hz')
+
+    def p(self, name):
+        return self.get_parameter(name).value
+
+    # ------------------------------------------------------------------ io
 
     def on_odom(self, msg):
         p = msg.pose.pose.position
         yaw = yaw_from_quaternion(msg.pose.pose.orientation)
         self.pose = (p.x, p.y, p.z, yaw)
-
-    def control_step(self):
-        if self.pose is None or not self.enabled:
-            return
-        # Adim 3'te PID buraya gelecek.
+        t = msg.twist.twist
+        self.vel = (t.linear.x, t.linear.y, t.linear.z, t.angular.z)
+        self.last_odom_time = self.get_clock().now()
 
     def publish_cmd(self, surge, sway, heave, yaw_effort_enu):
         cmd = Twist()
@@ -69,13 +157,118 @@ class WaypointFollower(Node):
         cmd.angular.z = -float(yaw_effort_enu)
         self.cmd_pub.publish(cmd)
 
+    def stop(self):
+        self.publish_cmd(0.0, 0.0, 0.0, 0.0)
+
+    def reset_pids(self):
+        for pid in (self.pid_fwd, self.pid_left, self.pid_z, self.pid_yaw):
+            pid.reset()
+        self.reached = False
+
+    def hold_current_pose(self):
+        x, y, _, yaw = self.pose
+        self.set_parameters([
+            Parameter('target_x', Parameter.Type.DOUBLE, float(x)),
+            Parameter('target_y', Parameter.Type.DOUBLE, float(y)),
+            Parameter('target_yaw_deg', Parameter.Type.DOUBLE, float(math.degrees(yaw))),
+        ])
+        self.get_logger().info(
+            f'Hedef su anki konum yapildi: ({x:.2f}, {y:.2f}), yaw {math.degrees(yaw):.1f} deg')
+
+    # ------------------------------------------------------------- control
+
+    def control_step(self):
+        enabled = bool(self.p('enabled'))
+        now = self.get_clock().now()
+
+        # Kapatildiginda bir kez dur komutu gonder.
+        if not enabled:
+            if self.was_enabled:
+                self.stop()
+                self.get_logger().info('Devre disi: dur komutu gonderildi.')
+            self.was_enabled = False
+            self.reset_pids()
+            self.last_step_time = None
+            return
+
+        # Odometri yoksa ya da eskiyse aracin korlemesine gitmesine izin verme.
+        if self.pose is None or self.last_odom_time is None:
+            self.stop()
+            return
+
+        if not self.was_enabled:
+            self.reset_pids()
+            if self.p('hold_on_enable'):
+                self.hold_current_pose()
+            self.get_logger().info('Etkin: hedefe gidiliyor.')
+        self.was_enabled = True
+
+        age = (now - self.last_odom_time).nanoseconds * 1e-9
+        if age > float(self.p('odom_timeout')):
+            self.stop()
+            self.get_logger().warn(
+                f'Odometri {age:.2f} s eski, duruldu.', throttle_duration_sec=2.0)
+            return
+
+        # dt: sim zamaninda olculen, makul aralikta.
+        if self.last_step_time is None:
+            dt = self.dt_nominal
+        else:
+            dt = (now - self.last_step_time).nanoseconds * 1e-9
+            dt = clamp(dt, 1e-3, 5.0 * self.dt_nominal)
+        self.last_step_time = now
+
+        x, y, z, yaw = self.pose
+        vx, vy, vz, wz = self.vel
+
+        # Hatalar
+        ex_w = float(self.p('target_x')) - x
+        ey_w = float(self.p('target_y')) - y
+        e_fwd, e_left = world_to_body(ex_w, ey_w, yaw)
+        e_z = float(self.p('target_z')) - z
+        e_yaw = wrap_angle(math.radians(float(self.p('target_yaw_deg'))) - yaw)
+
+        i_lim = float(self.p('i_limit'))
+        max_xy = float(self.p('max_xy'))
+
+        surge = self.pid_fwd.step(
+            e_fwd, vx, dt, self.p('kp_xy'), self.p('ki_xy'), self.p('kd_xy'), i_lim, max_xy)
+        sway = self.pid_left.step(
+            e_left, vy, dt, self.p('kp_xy'), self.p('ki_xy'), self.p('kd_xy'), i_lim, max_xy)
+        heave = self.pid_z.step(
+            e_z, vz, dt, self.p('kp_z'), self.p('ki_z'), self.p('kd_z'), i_lim,
+            float(self.p('max_z')))
+        yaw_eff = self.pid_yaw.step(
+            e_yaw, wz, dt, self.p('kp_yaw'), self.p('ki_yaw'), self.p('kd_yaw'), i_lim,
+            float(self.p('max_yaw')))
+
+        self.publish_cmd(surge, sway, heave, yaw_eff)
+
+        # Varis kontrolu (sadece bilgi; kontrol devam eder ve araci noktada tutar)
+        dist = math.hypot(ex_w, ey_w)
+        at_goal = (dist < float(self.p('tol_xy'))
+                   and abs(e_z) < float(self.p('tol_z'))
+                   and abs(math.degrees(e_yaw)) < float(self.p('tol_yaw_deg')))
+        if at_goal and not self.reached:
+            self.get_logger().info(
+                f'HEDEFE VARILDI: mesafe {dist:.2f} m, dz {e_z:.2f} m, '
+                f'dyaw {math.degrees(e_yaw):.1f} deg')
+        self.reached = at_goal
+
+    # ---------------------------------------------------------------- debug
+
     def print_state(self):
         if self.pose is None:
             self.get_logger().warn('Odometri bekleniyor...')
             return
         x, y, z, yaw = self.pose
-        self.get_logger().info(
-            f'x={x:7.2f}  y={y:7.2f}  z={z:6.2f}  yaw={math.degrees(yaw):7.1f} deg')
+        msg = f'x={x:6.2f} y={y:6.2f} z={z:5.2f} yaw={math.degrees(yaw):6.1f}'
+        if self.p('enabled'):
+            tx, ty = float(self.p('target_x')), float(self.p('target_y'))
+            msg += (f' | hedef ({tx:.1f}, {ty:.1f}, {float(self.p("target_z")):.1f}, '
+                    f'{float(self.p("target_yaw_deg")):.0f})'
+                    f' mesafe={math.hypot(tx - x, ty - y):.2f}')
+        self.get_logger().info(msg)
 
 
 def main(args=None):
@@ -86,6 +279,10 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        try:
+            node.stop()   # cikarken araci durdur
+        except Exception:
+            pass
         node.destroy_node()
         rclpy.try_shutdown()
 
