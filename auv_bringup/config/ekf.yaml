@@ -41,3 +41,14 @@ ekf_filter_node:
 
     odom0_differential: false
     odom0_queue_size: 10
+
+    # Basinc sensoru (derinlik): sadece z olculur
+    pose0: /sim/depth/pose
+    pose0_config: [false, false, true,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false]
+    pose0_differential: false
+    pose0_relative: false
+    pose0_queue_size: 10
