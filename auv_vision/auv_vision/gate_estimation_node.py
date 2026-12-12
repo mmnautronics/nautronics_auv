@@ -5,6 +5,7 @@ from rclpy.node import Node
 from geometry_msgs.msg import Point
 from auv_interfaces.msg import DetectionArray
 from sensor_msgs.msg import CameraInfo
+from utils.estimation_helper import part_point
 
 from .gate_detect_config import GATE_PARTS_REGISTRY
 
@@ -47,6 +48,11 @@ class GateEstimationNode(Node):
         self.declare_parameter('tf_timeout_s', 0.05)
         self.declare_parameter('camera_info_topic', '/camera/front/camera_info')
 
+
+
+
+
+
         self.min_confidence = self.get_parameter('min_confidence').value
         self.edge_margin = self.get_parameter('edge_margin_px').value
 
@@ -65,9 +71,15 @@ class GateEstimationNode(Node):
 
 
     def camera_info_callback(self, msg: CameraInfo):
+        #SolvePnP için dist_coeffs değerini buradan çek
+
         self.K = np.array(msg.k, dtype=np.float64).reshape(3, 3)
+        # self.dist_coeffs = np.array(msg.d, dtype=np.float64)
+        #aşağıda tanımladın
         self.img_width = msg.width
         self.img_height = msg.height
+
+
 
     def detection_callback(self, msg: DetectionArray):
         if self.img_width is None:
@@ -115,8 +127,10 @@ class GateEstimationNode(Node):
         for name, data in best_detections.items():
             det = data['det']
             part_info = data['part_info']
-            bbox_width = float(det.bbox_width)
-            bbox_height = float(det.bbox_height)
+
+            H = part_info['height']
+            W = part_info['width']
+        
 
             x1 = float(det.bbox_center_x - det.bbox_width / 2.0)
             y1 = float(det.bbox_center_y - det.bbox_height / 2.0)
@@ -124,26 +138,70 @@ class GateEstimationNode(Node):
             y2 = float(det.bbox_center_y + det.bbox_height / 2.0)
 
 
-            corners = [
-                (x1, y1),  # Top Left
-                (x2, y1),  # Top Right
-                (x2, y2),  # Bottom Right
-                (x1, y2)   # Bottom Left
-            ]
+            # corners = [
+            #     (x1, y1),  # Top Left
+            #     (x2, y1),  # Top Right
+            #     (x2, y2),  # Bottom Right
+            #     (x1, y2)   # Bottom Left
+            # ]
 
-        if not any(data['height_reliable'] and data['width_reliable']
-                   for data in best_detections.values()):
+
+            # #Gate'in gerçek genişliğinin W, yüksekliğinin H olduğunu varsayalım.
+            # object_points = np.array([
+            #     [-W/2,  H/2, 0.0],  # Top Left
+            #     [ W/2,  H/2, 0.0],  # Top Right
+            #     [ W/2, -H/2, 0.0],  # Bottom Right
+            #     [-W/2, -H/2, 0.0]   # Bottom Left
+            # ], dtype=np.float64)   
+
+
+            # image_points = np.array([
+            #     (x1, y1),
+            #     (x2, y1),
+            #     (x2, y2),
+            #     (x1, y2)
+            # ], dtype=np.float64)
+
+            # part_point(det, part_info, self.K, self.dist_coeffs, object_points, image_points)
+
+
+        obj_pts = []   # kapı çerçevesinde 3D (m)
+        img_pts = []   # piksel
+
+        for name, data in best_detections.items():
+            if not (data['height_reliable'] and data['width_reliable']):
+                continue                      # kesik bbox'ı PnP'ye sokma
+
+
+            det = data['det']
+            p = data['part_info']
+
+            x1 = det.bbox_center_x - det.bbox_width / 2.0
+            x2 = det.bbox_center_x + det.bbox_width / 2.0
+            y1 = det.bbox_center_y - det.bbox_height / 2.0
+            y2 = det.bbox_center_y + det.bbox_height / 2.0
+            img_pts += [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]   # TL, TR, BR, BL
+
+            ox, oy = p['offset_x'], p['offset_y']
+            hw, hh = p['width'] / 2.0, p['height'] / 2.0
+            obj_pts += [(ox - hw, oy - hh, 0.0),   # TL
+                        (ox + hw, oy - hh, 0.0),   # TR
+                        (ox + hw, oy + hh, 0.0),   # BR
+                        (ox - hw, oy + hh, 0.0)]   # BL
+
+        if len(obj_pts) < 4:
             return
 
-        # ------------------------------------------------------------------
-        #   center_cam : np.array(3)    kapı merkezi (m)
-        #   cov_cam    : np.array(3x3)  merkezin kovaryansı (m^2)
-        #   R_cam_gate : np.array(3x3)  kapı çerçevesinden kameraya dönüş
-        #                               (kapı çerçevesi: X sağ, Y aşağı, Z geçiş yönü)
-        # MATH kısmı yazılınca aşağıdaki üç ÖRNEK satırı gerçek sonuçlarla değiştir.
-        center_cam = np.array([0.0, 0.0, 5.0])
+        obj_pts = np.array(obj_pts, dtype=np.float64)
+        img_pts = np.array(img_pts, dtype=np.float64)
+        dist = np.zeros(5)  # ya da camera_info'dan self.D = np.array(msg.d)
+
+        tvec,rvec = part_point(det, part_info, self.K, dist, obj_pts, img_pts)
+
+
+        center_cam = tvec
         cov_cam = np.diag([0.02 ** 2, 0.02 ** 2, 0.08 ** 2])  
-        R_cam_gate = np.eye(3)                                
+        R_cam_gate = rvec                             
 
         result = self.to_odom(msg.header, center_cam, cov_cam, R_cam_gate)
         if result is None:
@@ -191,10 +249,6 @@ class GateEstimationNode(Node):
         self.publish_pose.publish(pose)
 
 
-
-#---
-#MATH Node'una Publish kısmını ekle
-#---
 
 
 
