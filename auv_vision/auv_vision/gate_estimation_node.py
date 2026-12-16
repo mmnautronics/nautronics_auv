@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""YOLO kapı parçası tespitlerinden kapı merkezini ve yönünü odom'da tahmin eder.
+"""YOLO kapı parçası tespitlerinden kapı merkezini ve yönünü odom'da tahmin eder (Lifecycle Node).
 
 /yolo/detections -> tek solvePnP (tüm parçalar) -> odom'a taşıma -> /gate/pose
 """
+
 import math
 
 import numpy as np
@@ -10,7 +11,7 @@ from scipy.spatial.transform import Rotation
 
 import rclpy
 from rclpy.duration import Duration
-from rclpy.node import Node
+from rclpy.lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformException, TransformListener
 
@@ -39,10 +40,12 @@ for part_id, part in GATE_PARTS_REGISTRY.items():
 PLACEHOLDER_COV_CAM = np.diag([0.02 ** 2, 0.02 ** 2, 0.08 ** 2])
 
 
-class GateEstimationNode(Node):
+class GateEstimationNode(LifecycleNode):
 
     def __init__(self):
         super().__init__('gate_estimation_node')
+
+        # Parametreleri tanımla (değerler on_configure aşamasında okunur)
         self.declare_parameter('detections_topic', '/yolo/detections')
         self.declare_parameter('pose_topic', '/gate/pose')
         self.declare_parameter('camera_info_topic', '/camera/front/camera_info')
@@ -54,12 +57,42 @@ class GateEstimationNode(Node):
         self.declare_parameter('reject_m', 0.3)
         self.declare_parameter('kf_q', 0.002)
 
+        # Çalışma zamanı parametreleri
+        self.odom_frame = None
+        self.min_confidence = None
+        self.edge_margin = None
+        self.tf_timeout = None
+
+        # Kamera kalibrasyon verileri
+        self.K = None
+        self.dist_coeffs = None
+        self.img_width = None
+        self.img_height = None
+
+        # ROS kaynakları
+        self.tf_buffer = None
+        self.tf_listener = None
+        self.pose_pub = None
+        self.camera_info_sub = None
+        self.detection_sub = None
+
+        self._is_active = False
+
+    # ------------------------------------------------------------------ lifecycle geçişleri
+
+    def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self.get_logger().info('Yapılandırılıyor (on_configure)...')
+
         self.odom_frame = self.get_parameter('odom_frame').value
         self.min_confidence = self.get_parameter('min_confidence').value
         self.edge_margin = self.get_parameter('edge_margin_px').value
         self.tf_timeout = Duration(seconds=self.get_parameter('tf_timeout_s').value)
 
-        # camera_info gelene kadar None
+        pose_topic = self.get_parameter('pose_topic').value
+        camera_info_topic = self.get_parameter('camera_info_topic').value
+        detections_topic = self.get_parameter('detections_topic').value
+
+        # Kamera bilgisini sıfırla
         self.K = None
         self.dist_coeffs = None
         self.img_width = None
@@ -69,14 +102,70 @@ class GateEstimationNode(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, None, spin_thread=True)
 
-        self.pose_pub = self.create_publisher(
-            PoseStamped, self.get_parameter('pose_topic').value, 10)
+        # Lifecycle publisher (on_activate çağrılana kadar mesaj yayınlamaz)
+        self.pose_pub = self.create_lifecycle_publisher(PoseStamped, pose_topic, 10)
+
+        # Subscriber'ları oluştur
         self.camera_info_sub = self.create_subscription(
-            CameraInfo, self.get_parameter('camera_info_topic').value,
-            self.camera_info_callback, 10)
+            CameraInfo, camera_info_topic, self.camera_info_callback, 10
+        )
         self.detection_sub = self.create_subscription(
-            DetectionArray, self.get_parameter('detections_topic').value,
-            self.detection_callback, 10)
+            DetectionArray, detections_topic, self.detection_callback, 10
+        )
+
+        self.get_logger().info('Yapılandırma tamamlandı.')
+        return TransitionCallbackReturn.SUCCESS
+
+    def on_activate(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self.get_logger().info('Aktifleştiriliyor (on_activate)...')
+        self._is_active = True
+        return super().on_activate(state)
+
+    def on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self.get_logger().info('Pasifleştiriliyor (on_deactivate)...')
+        self._is_active = False
+        return super().on_deactivate(state)
+
+    def on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self.get_logger().info('Temizleniyor (on_cleanup)...')
+        self._destroy_resources()
+        return TransitionCallbackReturn.SUCCESS
+
+    def on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self.get_logger().info('Kapatılıyor (on_shutdown)...')
+        self._destroy_resources()
+        return TransitionCallbackReturn.SUCCESS
+
+    def on_error(self, state: LifecycleState) -> TransitionCallbackReturn:
+        self.get_logger().error('Lifecycle hatası oluştu, kaynaklar temizleniyor...')
+        self._destroy_resources()
+        return TransitionCallbackReturn.SUCCESS
+
+    def _destroy_resources(self):
+        self._is_active = False
+
+        if self.detection_sub is not None:
+            self.destroy_subscription(self.detection_sub)
+            self.detection_sub = None
+
+        if self.camera_info_sub is not None:
+            self.destroy_subscription(self.camera_info_sub)
+            self.camera_info_sub = None
+
+        if self.pose_pub is not None:
+            self.destroy_publisher(self.pose_pub)
+            self.pose_pub = None
+
+        if self.tf_listener is not None:
+            if hasattr(self.tf_listener, 'unregister'):
+                self.tf_listener.unregister()
+            self.tf_listener = None
+
+        self.tf_buffer = None
+        self.K = None
+        self.dist_coeffs = None
+        self.img_width = None
+        self.img_height = None
 
     # ------------------------------------------------------------------ callbacks
 
@@ -87,6 +176,9 @@ class GateEstimationNode(Node):
         self.img_height = msg.height
 
     def detection_callback(self, msg: DetectionArray):
+        if not self._is_active:
+            return
+
         if self.img_width is None:
             self.get_logger().warn('camera_info bekleniyor.', throttle_duration_sec=2.0)
             return
@@ -117,8 +209,9 @@ class GateEstimationNode(Node):
         obj_pts, img_pts = [], []
         for name, det in best.items():
             corners_px = bbox_corners_px(det)
-            if not is_inside_image(corners_px, self.img_width, self.img_height,
-                                   self.edge_margin):
+            if not is_inside_image(
+                corners_px, self.img_width, self.img_height, self.edge_margin
+            ):
                 continue
             obj_pts.append(PART_CORNERS_3D[name])
             img_pts.append(corners_px)
@@ -130,11 +223,16 @@ class GateEstimationNode(Node):
     def to_odom(self, header, center_cam, cov_cam, R_cam_gate):
         try:
             tf = self.tf_buffer.lookup_transform(
-                self.odom_frame, header.frame_id,
-                Time.from_msg(header.stamp), timeout=self.tf_timeout)
+                self.odom_frame,
+                header.frame_id,
+                Time.from_msg(header.stamp),
+                timeout=self.tf_timeout,
+            )
         except TransformException as e:
-            self.get_logger().warn(f'TF yok ({header.frame_id} -> {self.odom_frame}): {e}',
-                                   throttle_duration_sec=2.0)
+            self.get_logger().warn(
+                f'TF yok ({header.frame_id} -> {self.odom_frame}): {e}',
+                throttle_duration_sec=2.0,
+            )
             return None
 
         q = tf.transform.rotation
@@ -144,6 +242,9 @@ class GateEstimationNode(Node):
         return transform_to_odom(R_oc, t_oc, center_cam, cov_cam, R_cam_gate)
 
     def publish_gate_pose(self, stamp, center_odom, yaw_odom):
+        if self.pose_pub is None or not self.pose_pub.is_activated:
+            return
+
         pose = PoseStamped()
         pose.header.stamp = stamp
         pose.header.frame_id = self.odom_frame
