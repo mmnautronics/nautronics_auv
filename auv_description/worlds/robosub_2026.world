@@ -35,7 +35,7 @@
   z = -2.13, surface z = 0.
 -->
 <sdf version="1.6">
-  <world name="robosub_2026">
+  <world name="prototype_world">
     <physics name="1ms" type="ignored">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>
