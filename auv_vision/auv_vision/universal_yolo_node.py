@@ -32,14 +32,14 @@ class UniversalYoloLifecycleNode(LifecycleNode):
         super().__init__('universal_yolo_node')
 
         self.declare_parameter('models_dir', '')  # '' -> share/auv_vision/models
-        self.declare_parameter('image_topic', '/camera/camera/color/image_raw')
+        self.declare_parameter('image_topic', '/camera/front')
         self.declare_parameter('detections_topic', '/yolo/detections')
         self.declare_parameter('debug_image_topic', '/yolo/debug_image')
         self.declare_parameter('debug_compressed', True)
         self.declare_parameter('debug_jpeg_quality', 50)
 
         self.declare_parameter('task', NO_TASK)
-        self.declare_parameter('model', '')
+        self.declare_parameter('model', 'best.pt')
         self.declare_parameter('model_type', 'bbox')
         self.declare_parameter('conf', 0.5)
 

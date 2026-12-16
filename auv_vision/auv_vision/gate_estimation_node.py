@@ -29,7 +29,11 @@ from utils.estimation_helper import (
 
 from .gate_detect_config import GATE_PARTS_REGISTRY
 
-PART_CORNERS_3D = {part['name']: part_corners_3d(part) for part in GATE_PARTS_REGISTRY.values()}
+PART_CORNERS_3D = {}
+for part_id, part in GATE_PARTS_REGISTRY.items():
+    corners = part_corners_3d(part)
+    PART_CORNERS_3D[str(part_id)] = corners
+    PART_CORNERS_3D[part['name']] = corners
 
 # TODO: Jacobian'dan gerçek kovaryans.
 PLACEHOLDER_COV_CAM = np.diag([0.02 ** 2, 0.02 ** 2, 0.08 ** 2])
@@ -39,12 +43,11 @@ class GateEstimationNode(Node):
 
     def __init__(self):
         super().__init__('gate_estimation_node')
-
         self.declare_parameter('detections_topic', '/yolo/detections')
         self.declare_parameter('pose_topic', '/gate/pose')
         self.declare_parameter('camera_info_topic', '/camera/front/camera_info')
         self.declare_parameter('odom_frame', 'odom')
-        self.declare_parameter('min_confidence', 0.5)
+        self.declare_parameter('min_confidence', 0.1)
         self.declare_parameter('edge_margin_px', 3.0)
         self.declare_parameter('tf_timeout_s', 0.05)
         # KF için (henüz kullanılmıyor)
@@ -92,7 +95,6 @@ class GateEstimationNode(Node):
         if correspondences is None:
             return
         obj_pts, img_pts = correspondences
-
         pnp = solve_gate_pnp(self.K, self.dist_coeffs, obj_pts, img_pts)
         if pnp is None:
             self.get_logger().warn('solvePnP başarısız.', throttle_duration_sec=2.0)
