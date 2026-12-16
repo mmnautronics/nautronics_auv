@@ -1,0 +1,190 @@
+{
+  "csv": "gate_pnp_sim_sample.csv",
+  "created": "2026-12-16T20:21:32",
+  "frames": {
+    "comparison": "kamera optical (x sağ, y aşağı, z ileri)",
+    "gate": "x sağ, y aşağı, z geçiş yönü; orijin kapı merkezi",
+    "camera_frame": "front_camera_optical_frame",
+    "base_frame": "base_link"
+  },
+  "parameters": {
+    "min_confidence": 0.5,
+    "edge_margin_px": 3.0,
+    "gate_world_pose_xyz_yaw": [
+      -5.0,
+      3.25,
+      -1.67,
+      0.2
+    ],
+    "gate_center_offset_model": [
+      0.0,
+      0.0,
+      0.762
+    ],
+    "max_gt_dt_s": 0.05,
+    "pnp_method": "cv2.solvePnP SOLVEPNP_IPPE, bbox köşeleri TL-TR-BR-BL"
+  },
+  "camera": {
+    "K": [
+      [
+        554.3827056884766,
+        0.0,
+        320.0
+      ],
+      [
+        0.0,
+        554.3827056884766,
+        240.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "D": [
+      -0.06,
+      0.01,
+      0.0004,
+      -0.0002,
+      0.0
+    ],
+    "distortion_model": "plumb_bob",
+    "width": 640,
+    "height": 480
+  },
+  "T_base_cam": {
+    "front_camera_optical_frame": [
+      [
+        2.220446049250313e-16,
+        2.220446049250313e-16,
+        1.0,
+        0.177035
+      ],
+      [
+        -1.0,
+        0.0,
+        2.220446049250313e-16,
+        0.0
+      ],
+      [
+        0.0,
+        -1.0,
+        2.220446049250313e-16,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "T_world_gate": [
+    [
+      0.19866933079506124,
+      0.0,
+      0.9800665778412417,
+      -5.0
+    ],
+    [
+      -0.9800665778412417,
+      0.0,
+      0.19866933079506124,
+      3.25
+    ],
+    [
+      0.0,
+      -1.0,
+      0.0,
+      -0.9079999999999999
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "gate_parts": [
+    {
+      "name": "gate_left_leg",
+      "offset_x": -1.486,
+      "offset_y": 0.0,
+      "height": 1.524,
+      "width": 0.076,
+      "sigma_px": 3.0,
+      "square": false
+    },
+    {
+      "name": "gate_survey_img",
+      "offset_x": -0.76,
+      "offset_y": -0.55,
+      "height": 0.305,
+      "width": 0.305,
+      "sigma_px": 3.0,
+      "square": true
+    },
+    {
+      "name": "gate_divider",
+      "offset_x": 0.0,
+      "offset_y": -0.457,
+      "height": 0.61,
+      "width": 0.051,
+      "sigma_px": 3.0,
+      "square": false
+    },
+    {
+      "name": "gate_sar_img",
+      "offset_x": 0.76,
+      "offset_y": -0.55,
+      "height": 0.305,
+      "width": 0.305,
+      "sigma_px": 3.0,
+      "square": true
+    },
+    {
+      "name": "gate_right_leg",
+      "offset_x": 1.486,
+      "offset_y": 0.0,
+      "height": 1.524,
+      "width": 0.076,
+      "sigma_px": 3.0,
+      "square": false
+    }
+  ],
+  "columns": {
+    "stamp_s": "Tespit mesajının zaman damgası (sim zamanı, s)",
+    "n_parts_detected": "min_confidence üstündeki farklı kapı parçası sayısı",
+    "n_parts_used": "Kenara değmediği için PnP'ye giren parça sayısı",
+    "parts_used": "PnP'ye giren parçalar (; ile ayrılmış)",
+    "<part>_conf/_cx/_cy/_w/_h": "Sınıf başına en iyi tespitin ham bbox'ı (piksel); yoksa boş",
+    "<part>_used": "1: PnP'ye girdi, 0: kenara değdi; tespit yoksa boş",
+    "fx, fy, cx, cy, img_w, img_h": "camera_info intrinsics",
+    "gt_dt_s": "Tespit ile en yakın ground truth mesajı arasındaki zaman farkı (s)",
+    "veh_gt_*": "Aracın (base_link) dünya pozu, Gazebo ground truth",
+    "gt_x, gt_y, gt_z": "Kapı merkezinin kamera optical çerçevesindeki gerçek konumu (m). x sağ, y aşağı, z ileri",
+    "gt_dist_m": "Kamera - kapı merkezi gerçek mesafesi (m)",
+    "gt_bearing_deg": "Kapı merkezinin görüş eksenine göre yatay açısı (+ sağ)",
+    "gt_yaw_deg": "Kapının kameraya göre gerçek yaw'ı (0: tam karşıdan bakış)",
+    "gt_rvec_*": "Gerçek R_cam_gate, rotation vector (rad)",
+    "pnp_ok": "1: PnP sonuç verdi, 0: verilemedi (parça yok ya da solvePnP başarısız)",
+    "est_*": "PnP tahmini, gt_* ile aynı tanım",
+    "reproj_rmse_px": "PnP reprojection hatası, RMS (piksel)",
+    "err_x, err_y, err_z": "est - gt, kamera çerçevesinde (m)",
+    "err_center_m": "Merkez hatasının normu (m)",
+    "err_yaw_deg": "est_yaw - gt_yaw, [-180, 180]",
+    "err_rot_deg": "R_est ile R_gt arasındaki toplam açı farkı (derece)"
+  },
+  "summary": {
+    "rows": 1016,
+    "pnp_ok": 1016,
+    "skipped_no_gt": 0,
+    "err_center_m_median": 0.34084268844523835,
+    "err_center_m_p90": 0.8883799037009047,
+    "err_yaw_deg_abs_median": 8.609689121010788,
+    "err_yaw_deg_abs_p90": 24.724624036505134
+  },
+  "note": "Örnek kayıt: robosub_2026.world, best.pt, 40 rastgele ışınlama noktası (gate_teleport_sweep, seed=0)."
+}

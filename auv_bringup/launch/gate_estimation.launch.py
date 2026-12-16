@@ -63,6 +63,22 @@ def generate_launch_description():
         }],
     )
 
+    # PnP doğruluk kaydı (ground truth ile karşılaştırma). record:=true ile açılır.
+    gate_pnp_recorder = Node(
+        package='auv_vision',
+        executable='gate_pnp_recorder',
+        name='gate_pnp_recorder',
+        output='screen',
+        emulate_tty=True,
+        condition=IfCondition(LaunchConfiguration('record')),
+        parameters=[{
+            'use_sim_time': use_sim_time,
+            'camera_info_topic': LaunchConfiguration('camera_info_topic'),
+            'min_confidence': ParameterValue(LaunchConfiguration('conf'), value_type=float),
+            'output_dir': LaunchConfiguration('record_dir'),
+        }],
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('use_ekf', default_value='true',
@@ -72,8 +88,12 @@ def generate_launch_description():
         DeclareLaunchArgument('conf', default_value='0.5'),
         DeclareLaunchArgument('image_topic', default_value='/camera/front'),
         DeclareLaunchArgument('camera_info_topic', default_value='/camera/front/camera_info'),
+        DeclareLaunchArgument('record', default_value='false',
+                              description='gate_pnp_recorder ile CSV kaydı alınsın mı'),
+        DeclareLaunchArgument('record_dir', default_value=os.path.expanduser('~/gate_pnp_logs')),
 
         localization,
         yolo_node,
         gate_estimation_node,
+        gate_pnp_recorder,
     ])
