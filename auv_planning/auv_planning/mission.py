@@ -16,6 +16,10 @@ Her durumda gecerli kurallar:
     sonra yarim kalan duruma devam edilir.
   - Yuzeye sadece varis noktasinda (ya da sure bitince) cikilir.
 
+Dikey eksen: dalis derinlik modunda (cruise_z) yapilir. Sonraki seyir ve
+arama cruise_mode'a gore ya derinlik (cruise_z) ya da irtifa (cruise_altitude,
+DVL'nin tabana yuksekligi) modunda yapilir. Yuzeye cikis derinlik modundadir.
+
 Baslatma:  ros2 param set /mission start true
 Acil dur:  ros2 param set /mission abort true   (bos yol -> motorlar durur)
 Tum koordinatlar odom cercevesinde (ENU, metre).
@@ -69,7 +73,9 @@ class Mission(Node):
         self.declare_parameter('square1', [0.0, 0.0])
         self.declare_parameter('square2', [0.0, 0.0])
         self.declare_parameter('arrival', [0.0, 0.0])
-        self.declare_parameter('cruise_z', -1.0)        # seyir derinligi
+        self.declare_parameter('cruise_z', -1.0)        # dalis (ve derinlik modunda seyir) z
+        self.declare_parameter('cruise_mode', 'altitude')   # 'altitude' ya da 'depth'
+        self.declare_parameter('cruise_altitude', 1.0)  # irtifa modunda tabana yukseklik [m]
         self.declare_parameter('surface_z', 0.0)        # yuzeye cikista hedef z
         self.declare_parameter('search_time', 20.0)     # karede bekleme [s]
 
@@ -134,8 +140,16 @@ class Mission(Node):
             if not inside_fence(x, y, fence):
                 self.get_logger().error(f'{name} geofence disinda! fence={fence}')
                 ok = False
+        if self.p('cruise_mode') not in ('altitude', 'depth'):
+            self.get_logger().error("cruise_mode 'altitude' ya da 'depth' olmali.")
+            ok = False
+        if self.p('cruise_mode') == 'altitude':
+            vert = f'irtifa {self.p("cruise_altitude")} m'
+        else:
+            vert = f'derinlik {self.p("cruise_z")} m'
         self.get_logger().info(
-            f'derinlik {self.p("cruise_z")} m, sure {self.p("time_limit")} s, fence {fence}')
+            f'dalis {self.p("cruise_z")} m, seyir {vert}, sure {self.p("time_limit")} s, '
+            f'fence {fence}')
         if ok:
             self.get_logger().info('Hazir. Baslatmak icin: ros2 param set /mission start true')
         return ok
@@ -149,15 +163,18 @@ class Mission(Node):
     def on_status(self, msg):
         self.status = msg.data
 
-    def send_path(self, points):
-        """points: [(x, y, z), ...]. Bos liste = path_follower'i durdur."""
+    def send_path(self, points, frame='odom'):
+        """points: [(x, y, z), ...]. Bos liste = path_follower'i durdur.
+
+        frame 'odom': z derinlik, 'bottom': z tabana yukseklik (irtifa).
+        """
         msg = PathMsg()
         stamp = self.now().to_msg()
         if self.last_stamp is not None and stamp_id(stamp) == self.last_stamp:
             stamp.nanosec = (stamp.nanosec + 1) % 1_000_000_000   # id tekil olsun
         self.last_stamp = stamp_id(stamp)
         msg.header.stamp = stamp
-        msg.header.frame_id = 'odom'
+        msg.header.frame_id = frame
         for x, y, z in points:
             ps = PoseStamped()
             ps.header = msg.header
@@ -182,6 +199,13 @@ class Mission(Node):
 
     # ---------------------------------------------------------------- durumlar
 
+    def send_cruise(self, x, y):
+        """Seyir yuksekliginde (x, y)'ye giden yol gonderir."""
+        if self.p('cruise_mode') == 'altitude':
+            self.send_path([(x, y, float(self.p('cruise_altitude')))], frame='bottom')
+        else:
+            self.send_path([(x, y, float(self.p('cruise_z')))])
+
     def enter(self, state):
         old = self.state
         self.state = state
@@ -194,19 +218,16 @@ class Mission(Node):
         if state == 'DIVE':
             self.send_path([(x, y, cz)])
         elif state in ('GOTO_SQ1', 'SEARCH_SQ1'):
-            sx, sy = self.xy('square1')
-            self.send_path([(sx, sy, cz)])
+            self.send_cruise(*self.xy('square1'))
         elif state in ('GOTO_SQ2', 'SEARCH_SQ2'):
-            sx, sy = self.xy('square2')
-            self.send_path([(sx, sy, cz)])
+            self.send_cruise(*self.xy('square2'))
         elif state == 'GOTO_ARRIVAL':
-            ax, ay = self.xy('arrival')
-            self.send_path([(ax, ay, cz)])
+            self.send_cruise(*self.xy('arrival'))
         elif state == 'SURFACE':
             self.send_path([(x, y, float(self.p('surface_z')))])
         elif state == 'FENCE':
-            fx, fy = clamp_into_fence(x, y, self.fence(), float(self.p('fence_margin')))
-            self.send_path([(fx, fy, cz)])
+            self.send_cruise(*clamp_into_fence(
+                x, y, self.fence(), float(self.p('fence_margin'))))
         elif state in ('DONE', 'ABORTED'):
             self.send_path([])
 

@@ -12,6 +12,10 @@ Yolu iki yerden alabilir:
 Her iki durumda da yolun ilk noktasi aracin o anki konumu olur. Ilk nokta
 aracin tam ustunde ve daha derinde verilirse arac once oldugu yerde dalar.
 
+Dikey mod: Path mesajinin header.frame_id'si 'bottom' ise noktalarin z'si
+tabana yukseklik (irtifa), aksi halde ('odom') derinliktir. waypoints
+parametresiyle verilen yol icin z_mode parametresi gecerlidir.
+
 Durumunu /planner/status'a (std_msgs/String) yazar:
   IDLE                      devre disi ya da yol yok
   FOLLOWING <id> <i>/<n>    <id> numarali yolda, n parcanin i'incisinde
@@ -48,7 +52,8 @@ class PathFollower(WaypointFollower):
 
         self.path = None
         self.path_id = ''
-        self.pending = None     # (noktalar, id): etkinlesince yuklenecek yol
+        self.pending = None     # (noktalar, id, mod): etkinlesince yuklenecek yol
+        self.path_mode = 'depth'
 
         self.create_subscription(PathMsg, self.p('path_topic'), self.on_path, 10)
         self.status_pub = self.create_publisher(String, self.p('status_topic'), 10)
@@ -58,6 +63,7 @@ class PathFollower(WaypointFollower):
 
     def on_path(self, msg):
         pid = stamp_id(msg.header.stamp)
+        mode = 'altitude' if msg.header.frame_id == 'bottom' else 'depth'
         pts = [(p.pose.position.x, p.pose.position.y, p.pose.position.z)
                for p in msg.poses]
         if not pts:
@@ -66,7 +72,7 @@ class PathFollower(WaypointFollower):
             self.pending = None
             self.set_enabled(False)
             return
-        self.pending = (pts, pid)
+        self.pending = (pts, pid, mode)
         if self.was_enabled and self.pose is not None:
             self.load_pending()          # zaten calisiyoruz: yolu hemen degistir
         else:
@@ -75,20 +81,26 @@ class PathFollower(WaypointFollower):
     def set_enabled(self, value):
         self.set_parameters([Parameter('enabled', Parameter.Type.BOOL, bool(value))])
 
-    def load(self, pts, pid):
+    def load(self, pts, pid, mode):
         x, y, z, yaw = self.pose
-        self.path = Path([(x, y, z)] + list(pts), start_yaw=yaw)
+        # Irtifa modunda baslangic noktasinin z'si de irtifa olmali; ilk
+        # noktanin irtifasi kullanilir (yol boyunca sabit irtifa).
+        z0 = pts[0][2] if mode == 'altitude' else z
+        self.path = Path([(x, y, z0)] + list(pts), start_yaw=yaw)
         self.path_id = pid
+        self.path_mode = mode
+        zname = 'irtifa' if mode == 'altitude' else 'derinlik'
         self.get_logger().info(
-            f'Yol {pid} yuklendi: baslangic ({x:.2f}, {y:.2f}, {z:.2f}) + {len(pts)} nokta')
+            f'Yol {pid} yuklendi ({zname} modu): baslangic ({x:.2f}, {y:.2f}, {z0:.2f}) '
+            f'+ {len(pts)} nokta')
         for i, p in enumerate(pts, start=1):
             self.get_logger().info(f'  {i}: ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f})')
         self.publish_status()
 
     def load_pending(self):
-        pts, pid = self.pending
+        pts, pid, mode = self.pending
         self.pending = None
-        self.load(pts, pid)
+        self.load(pts, pid, mode)
 
     def on_enable(self):
         if self.pending is not None:
@@ -100,7 +112,8 @@ class PathFollower(WaypointFollower):
                 f'waypoints 3\'un kati uzunlukta olmali (x, y, z), {len(flat)} eleman var.')
             self.path = None
             return
-        self.load([tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)], 'param')
+        mode = 'altitude' if self.p('z_mode') == 'altitude' else 'depth'
+        self.load([tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)], 'param', mode)
 
     # ---------------------------------------------------------------- takip
 
@@ -108,10 +121,15 @@ class PathFollower(WaypointFollower):
         if self.path is None:
             return None
         x, y, z, yaw = self.pose
+        if self.path_mode == 'altitude':
+            # Nokta gecisinde irtifa karsilastirilir; DVL yoksa dikey kontrol atlanir.
+            z_meas = self.altitude if self.altitude_ok() else None
+        else:
+            z_meas = z
         align_tol = (math.radians(float(self.p('align_tol_deg')))
                      if self.p('align_before_move') else None)
         cx, cy, cz, cyaw, event = self.path.update(
-            x, y, z, yaw,
+            x, y, z_meas, yaw,
             lookahead=float(self.p('lookahead')),
             switch_radius=float(self.p('switch_radius')),
             tol_z=float(self.p('tol_z')),
@@ -123,7 +141,7 @@ class PathFollower(WaypointFollower):
             else:
                 self.get_logger().info(f'YOL TAMAM: son nokta ({i}) ulasildi, tutuluyor.')
             self.publish_status()
-        return cx, cy, cz, cyaw
+        return cx, cy, cz, cyaw, self.path_mode
 
     def publish_status(self):
         if not self.p('enabled') or self.path is None:

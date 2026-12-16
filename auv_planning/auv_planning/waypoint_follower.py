@@ -5,6 +5,15 @@ Tek bir hedef noktaya (x, y, z, yaw) dort ayri PID ile gider. Hedef
 parametrelerden okunur. path_follower bu sinifi miras alir ve hedefi
 get_target() ile kendisi uretir.
 
+Dikey eksende iki mod var:
+  depth     z hedefi su yuzeyine gore (odom z, -1 = 1 m derinlik)
+  altitude  z hedefi DVL'nin tabana yuksekligi (1.0 = DVL tabandan 1 m yukarda)
+Irtifa modunda irtifa hatasi bir derinlik hedefine cevrilir ve ayni derinlik
+PID'i kullanilir: hedef_z = z + (hedef_irtifa - olculen_irtifa). Boylece
+pozitif yuzerligi karsilayan integral iki modda da ortak kalir. DVL tabani
+goremezse (olcum gecersiz ya da eski) son derinlik hedefi tutulur. Irtifa
+modunda arac min_depth'ten yukari, max_depth'ten asagi gitmez.
+
 Konvansiyon: tum hesaplar ROS ENU/FLU'da yapilir (x ileri, y sol, z yukari,
 pozitif yaw saat yonunun tersi). thruster_mixer angular.z'yi ters yorumladigi
 icin isaret sadece publish_cmd() icinde cevrilir.
@@ -20,6 +29,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from geometry_msgs.msg import Twist
+from marine_acoustic_msgs.msg import Dvl
 from nav_msgs.msg import Odometry
 
 
@@ -89,6 +99,15 @@ class WaypointFollower(Node):
         self.declare_parameter('target_z', -1.0)
         self.declare_parameter('target_yaw_deg', 0.0)
 
+        # Dikey mod ve irtifa
+        self.declare_parameter('z_mode', 'depth')       # 'depth' ya da 'altitude'
+        self.declare_parameter('target_altitude', 1.0)  # irtifa modunda hedef [m]
+        self.declare_parameter('altitude_topic', '/waterlinked_dvl_driver/velocity_report')
+        self.declare_parameter('altitude_timeout', 1.0)     # bundan eski olcum gecersiz [s]
+        self.declare_parameter('altitude_filter_tau', 0.5)  # derinlik hedefi yumusatma [s]
+        self.declare_parameter('min_depth', 0.5)        # irtifa modunda en az derinlik [m]
+        self.declare_parameter('max_depth', 10.0)       # irtifa modunda en cok derinlik [m]
+
         # Varis toleranslari
         self.declare_parameter('tol_xy', 0.3)           # [m]
         self.declare_parameter('tol_z', 0.2)            # [m]
@@ -118,7 +137,11 @@ class WaypointFollower(Node):
 
         self.pose = None        # (x, y, z, yaw)       odom, ENU
         self.vel = None         # (vx, vy, vz, wz)     govde, FLU
-        self.target = None      # (x, y, z, yaw)       son kullanilan hedef
+        self.target = None      # (x, y, z, yaw, mod)  son kullanilan hedef
+        self.altitude = None    # son gecerli DVL irtifasi [m]
+        self.last_alt_time = None
+        self.z_ref = None       # irtifa modunda filtrelenmis derinlik hedefi
+        self.alt_lost = False
         self.last_odom_time = None
         self.last_step_time = None
         self.was_enabled = False
@@ -130,6 +153,7 @@ class WaypointFollower(Node):
         self.pid_yaw = PID()
 
         self.create_subscription(Odometry, odom_topic, self.on_odom, 10)
+        self.create_subscription(Dvl, self.p('altitude_topic'), self.on_dvl, 10)
         self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
 
         self.create_timer(self.dt_nominal, self.control_step)
@@ -151,6 +175,41 @@ class WaypointFollower(Node):
         self.vel = (t.linear.x, t.linear.y, t.linear.z, t.angular.z)
         self.last_odom_time = self.get_clock().now()
 
+    def on_dvl(self, msg):
+        alt = float(msg.altitude)
+        if msg.beam_ranges_valid and math.isfinite(alt) and alt > 0.0:
+            self.altitude = alt
+            self.last_alt_time = self.get_clock().now()
+
+    def altitude_ok(self):
+        if self.altitude is None or self.last_alt_time is None:
+            return False
+        age = (self.get_clock().now() - self.last_alt_time).nanoseconds * 1e-9
+        return age < float(self.p('altitude_timeout'))
+
+    def depth_ref_from_altitude(self, alt_target, z, dt):
+        """Irtifa hedefini o anki derinlik hedefine cevirir (filtreli, sinirli)."""
+        lo = -float(self.p('max_depth'))
+        hi = -float(self.p('min_depth'))
+        if self.altitude_ok():
+            raw = clamp(z + (alt_target - self.altitude), lo, hi)
+            if self.z_ref is None:
+                self.z_ref = raw
+            else:
+                tau = float(self.p('altitude_filter_tau'))
+                self.z_ref += dt / (tau + dt) * (raw - self.z_ref)
+            if self.alt_lost:
+                self.get_logger().info('DVL irtifasi geri geldi.')
+            self.alt_lost = False
+        else:
+            if self.z_ref is None:
+                self.z_ref = clamp(z, lo, hi)
+            if not self.alt_lost:
+                self.get_logger().warn(
+                    f'DVL irtifasi yok: derinlik {self.z_ref:.2f} m tutuluyor.')
+            self.alt_lost = True
+        return self.z_ref
+
     def publish_cmd(self, surge, sway, heave, yaw_effort_enu):
         cmd = Twist()
         cmd.linear.x = float(surge)
@@ -167,6 +226,7 @@ class WaypointFollower(Node):
         for pid in (self.pid_fwd, self.pid_left, self.pid_z, self.pid_yaw):
             pid.reset()
         self.reached = False
+        self.z_ref = None
 
     # ------------------------------------------------- alt siniflar degistirir
 
@@ -176,9 +236,15 @@ class WaypointFollower(Node):
             self.hold_current_pose()
 
     def get_target(self):
-        """Bu adimin hedefi: (x, y, z, yaw_rad) ya da None (dur)."""
-        return (float(self.p('target_x')), float(self.p('target_y')),
-                float(self.p('target_z')), math.radians(float(self.p('target_yaw_deg'))))
+        """Bu adimin hedefi: (x, y, z, yaw_rad, mod) ya da None (dur).
+
+        mod 'depth' ise z derinlik (odom z), 'altitude' ise z tabana yukseklik.
+        """
+        yaw = math.radians(float(self.p('target_yaw_deg')))
+        x, y = float(self.p('target_x')), float(self.p('target_y'))
+        if self.p('z_mode') == 'altitude':
+            return x, y, float(self.p('target_altitude')), yaw, 'altitude'
+        return x, y, float(self.p('target_z')), yaw, 'depth'
 
     def hold_current_pose(self):
         x, y, _, yaw = self.pose
@@ -240,13 +306,22 @@ class WaypointFollower(Node):
 
         x, y, z, yaw = self.pose
         vx, vy, vz, wz = self.vel
-        tx, ty, tz, tyaw = target
+        tx, ty, tz, tyaw, mode = target
+
+        # Dikey hedef: irtifa modunda derinlik hedefine cevrilir.
+        if mode == 'altitude':
+            z_ref = self.depth_ref_from_altitude(tz, z, dt)
+            e_z_goal = (tz - self.altitude) if self.altitude_ok() else z_ref - z
+        else:
+            self.z_ref = None
+            z_ref = tz
+            e_z_goal = tz - z
 
         # Hatalar
         ex_w = tx - x
         ey_w = ty - y
         e_fwd, e_left = world_to_body(ex_w, ey_w, yaw)
-        e_z = tz - z
+        e_z = z_ref - z
         e_yaw = wrap_angle(tyaw - yaw)
 
         i_lim = float(self.p('i_limit'))
@@ -268,11 +343,11 @@ class WaypointFollower(Node):
         # Varis kontrolu (sadece bilgi; kontrol devam eder ve araci noktada tutar)
         dist = math.hypot(ex_w, ey_w)
         at_goal = (dist < float(self.p('tol_xy'))
-                   and abs(e_z) < float(self.p('tol_z'))
+                   and abs(e_z_goal) < float(self.p('tol_z'))
                    and abs(math.degrees(e_yaw)) < float(self.p('tol_yaw_deg')))
         if at_goal and not self.reached:
             self.get_logger().info(
-                f'HEDEFE VARILDI: mesafe {dist:.2f} m, dz {e_z:.2f} m, '
+                f'HEDEFE VARILDI: mesafe {dist:.2f} m, dz {e_z_goal:.2f} m, '
                 f'dyaw {math.degrees(e_yaw):.1f} deg')
         self.reached = at_goal
 
@@ -283,11 +358,13 @@ class WaypointFollower(Node):
             self.get_logger().warn('Odometri bekleniyor...')
             return
         x, y, z, yaw = self.pose
-        msg = f'x={x:6.2f} y={y:6.2f} z={z:5.2f} yaw={math.degrees(yaw):6.1f}'
+        alt = f'{self.altitude:4.2f}' if self.altitude_ok() else ' -- '
+        msg = f'x={x:6.2f} y={y:6.2f} z={z:5.2f} irtifa={alt} yaw={math.degrees(yaw):6.1f}'
         if self.p('enabled') and self.target is not None:
-            tx, ty, tz, tyaw = self.target
-            msg += (f' | hedef ({tx:.1f}, {ty:.1f}, {tz:.1f}, {math.degrees(tyaw):.0f})'
-                    f' mesafe={math.hypot(tx - x, ty - y):.2f}')
+            tx, ty, tz, tyaw, mode = self.target
+            zname = 'irtifa' if mode == 'altitude' else 'z'
+            msg += (f' | hedef ({tx:.1f}, {ty:.1f}, {zname} {tz:.1f}, '
+                    f'{math.degrees(tyaw):.0f}) mesafe={math.hypot(tx - x, ty - y):.2f}')
         self.get_logger().info(msg)
 
 

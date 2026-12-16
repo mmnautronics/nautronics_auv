@@ -13,7 +13,9 @@ mission:
     square1: [3.0, 8.0]          # Kare 1 merkezi [x, y]
     square2: [9.0, 8.0]          # Kare 2 merkezi [x, y]
     arrival: [6.0, 3.0]          # Varis noktasi [x, y]
-    cruise_z: -1.0               # Seyir derinligi [m]
+    cruise_z: -1.0               # Dalis derinligi [m] (derinlik modunda seyir de)
+    cruise_mode: altitude        # Seyir ve arama: altitude (tabana gore) ya da depth
+    cruise_altitude: 1.0         # DVL'nin tabana yuksekligi [m]
     surface_z: 0.0               # Yuzeye cikista hedef z [m]
     search_time: 20.0            # Her karede bekleme [s] (6. adimda tarama olacak)
 
@@ -30,3 +32,5 @@ path_follower:
     use_sim_time: true
     lookahead: 1.0
     switch_radius: 0.5
+    min_depth: 0.5               # Irtifa modunda en az derinlik [m]
+    max_depth: 10.0              # Irtifa modunda en cok derinlik [m]
