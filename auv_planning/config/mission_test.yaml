@@ -1,0 +1,32 @@
+# TEKNOFEST Ileri Kategori gorevi - simulasyon test ayarlari.
+# Koordinatlar odom cercevesinde (metre): (0, 0) aracin EKF baslatildigindaki
+# yeri, +x aracin o andaki burnunun yonu, +y sol. z yuzeye gore (-1 = 1 m derinlik).
+# Tum sayilar ondalikli yazilmali (3 degil 3.0), yoksa ROS tip hatasi verir.
+#
+# Bu degerler robosub_2026 dunyasinda, arac (-9, 5)'te 0 deg'ye bakarak
+# basladiginda kapidan, slalomdan ve kutulardan uzak kalacak sekilde secildi.
+
+mission:
+  ros__parameters:
+    use_sim_time: true
+
+    square1: [3.0, 8.0]          # Kare 1 merkezi [x, y]
+    square2: [9.0, 8.0]          # Kare 2 merkezi [x, y]
+    arrival: [6.0, 3.0]          # Varis noktasi [x, y]
+    cruise_z: -1.0               # Seyir derinligi [m]
+    surface_z: 0.0               # Yuzeye cikista hedef z [m]
+    search_time: 20.0            # Her karede bekleme [s] (6. adimda tarama olacak)
+
+    time_limit: 600.0            # Gorev suresi [s] (sartname: 10 dk)
+    speed_estimate: 0.3          # Varis suresi hesabi icin kotumser hiz [m/s]
+    surface_time: 20.0           # Yuzeye cikma payi [s]
+    time_margin: 30.0            # Ek guvenlik payi [s]
+
+    fence: [-1.0, 14.0, -1.0, 11.0]   # Geofence [xmin, xmax, ymin, ymax]
+    fence_margin: 1.0                 # Disari cikinca siniri bu kadar iceriye don [m]
+
+path_follower:
+  ros__parameters:
+    use_sim_time: true
+    lookahead: 1.0
+    switch_radius: 0.5

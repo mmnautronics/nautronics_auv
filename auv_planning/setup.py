@@ -13,6 +13,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
+        (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -29,6 +30,7 @@ setup(
         'console_scripts': [
              'waypoint_follower = auv_planning.waypoint_follower:main',
              'path_follower = auv_planning.path_follower:main',
+             'mission = auv_planning.mission:main',
         ],
     },
 )
