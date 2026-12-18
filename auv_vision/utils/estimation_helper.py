@@ -46,8 +46,66 @@ def solve_gate_pnp(K, dist_coeffs, object_points, image_points):
         object_points, image_points, K, dist_coeffs, flags=cv2.SOLVEPNP_IPPE)
     if not ok:
         return None
-    R_cam_gate, _ = cv2.Rodrigues(rvec)   # Rodrigues (R, jacobian) döndürür
+    R_cam_gate, _ = cv2.Rodrigues(rvec)
     return tvec.ravel(), R_cam_gate
+
+
+def reprojection_rmse(K, dist_coeffs, object_points, image_points, center, R):
+    rvec, _ = cv2.Rodrigues(R)
+    proj, _ = cv2.projectPoints(object_points, rvec, center, K, dist_coeffs)
+    diff = proj.reshape(-1, 2) - image_points
+    return float(np.sqrt(np.mean(np.sum(diff ** 2, axis=1))))
+
+
+def refine_pose(K, dist_coeffs, object_points, image_points, center, R):
+    rvec, _ = cv2.Rodrigues(R)
+    tvec = np.asarray(center, dtype=np.float64).reshape(3, 1)
+    rvec, tvec = cv2.solvePnPRefineLM(object_points, image_points, K, dist_coeffs, rvec, tvec)
+    R_refined, _ = cv2.Rodrigues(rvec)
+    return tvec.ravel(), R_refined
+
+
+def mirror_corners_lr(corners_px):
+    return corners_px[[1, 0, 3, 2]]
+
+
+def solve_gate_pose(observations, K, dist_coeffs, max_rmse_px=None,
+                    min_parts=1, leave_one_out=True):
+    if len(observations) < max(min_parts, 1):
+        return None
+
+    def best_for(subset):
+        obj = np.vstack([o for _, o, _ in subset])
+        best = None
+        for back in (False, True):
+            img = np.vstack([mirror_corners_lr(i) if back else i for _, _, i in subset])
+            sol = solve_gate_pnp(K, dist_coeffs, obj, img)
+            if sol is None:
+                continue
+            center, R = refine_pose(K, dist_coeffs, obj, img, *sol)
+            if center[2] <= 0.0:
+                continue
+            rmse = reprojection_rmse(K, dist_coeffs, obj, img, center, R)
+            if best is None or rmse < best['rmse_px']:
+                best = {'center': center, 'R': R, 'rmse_px': rmse,
+                        'parts': [n for n, _, _ in subset], 'back': back}
+        return best
+
+    best = best_for(observations)
+    too_large = (max_rmse_px is not None and best is not None
+                 and best['rmse_px'] > max_rmse_px)
+    if leave_one_out and (best is None or too_large) and len(observations) >= 3 \
+            and len(observations) - 1 >= min_parts:
+        for i in range(len(observations)):
+            cand = best_for(observations[:i] + observations[i + 1:])
+            if cand is not None and (best is None or cand['rmse_px'] < best['rmse_px']):
+                best = cand
+
+    if best is None:
+        return None
+    if max_rmse_px is not None and best['rmse_px'] > max_rmse_px:
+        return None
+    return best
 
 
 def transform_to_odom(R_oc, t_oc, center_cam, cov_cam, R_cam_gate):

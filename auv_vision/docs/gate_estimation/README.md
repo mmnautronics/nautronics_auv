@@ -60,19 +60,28 @@ oluşturur, yaw çok daha iyi oturur. Nesne noktalarının orijini kapı merkezi
 
 ### Normal kullanım
 
-Gazebo ayrı başlatılır. YOLO lifecycle node olduğu için elle açılır.
+Gazebo ayrı başlatılır. YOLO ve gate node lifecycle'dır; launch ikisini kendiliğinden
+configure + activate eder (`autostart:=false` ile elle/BT ile yönetilir).
 
 ```bash
 colcon build --packages-select auv_vision auv_bringup
-ros2 launch auv_bringup gate_estimation.launch.py model:=best.pt
-ros2 lifecycle set /universal_yolo_node configure
-ros2 lifecycle set /universal_yolo_node activate
+ros2 launch auv_bringup gate_estimation.launch.py model:=/tam/yol/model.pt
 ros2 topic echo /gate/pose
 ```
 
-Launch argümanları: `model`, `conf` (YOLO ve gate node'un `min_confidence`'ı),
-`use_ekf` (EKF başka yerde açıksa `false`), `image_topic`, `camera_info_topic`,
-`record`, `record_dir`.
+Argümanlar: `model`, `conf` (YOLO ve gate node'un `min_confidence`'ı), `max_reproj_rmse_px`
+(10), `min_parts` (2), `autostart`, `use_ekf` (EKF başka yerde açıksa `false`),
+`image_topic`, `camera_info_topic`, `record`, `record_dir`.
+
+### Tek komutla veri seti kaydı
+
+```bash
+ros2 launch auv_bringup gate_dataset.launch.py model:=/tam/yol/model.pt samples:=300
+```
+
+Hattı açar, model yüklensin diye `dataset_delay_s` (12 s) bekler, `gate_detection_dataset`'i
+çalıştırır, bitince kendiliğinden kapanır. Diğer argümanlar: `back_ratio`, `min_dist`,
+`max_dist`, `frames_per_pose`, `seed`, `output_dir`.
 
 ### Simde doğruluk kaydı almak
 

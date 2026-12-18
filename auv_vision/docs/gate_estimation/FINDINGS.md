@@ -101,3 +101,55 @@ değiştirilmedi ve `test_accuracy_with_current_config` şu an kırmızı.
   `cv2.solvePnPGeneric` ile iki çözümden reprojection hatası küçük olanı seçilmeli.
 - **Lifecycle.** KF eklendiğinde gate node lifecycle'a çevrilmeli (`on_activate`'te KF
   sıfırlansın, BT yönetsin).
+
+## 5. Doğrulama adımları eklendi (gate_detections_20261216_204303, 576 kare)
+
+Teknik çizime göre düzeltilmiş config (bacak ±1.524 m / 1.2192 m kılıf, resimler −0.6095 m)
+ve `utils/estimation_helper.solve_gate_pose` ile:
+
+1. **Arka bakış aynalama:** her karede ön ve arka (bbox köşeleri sol↔sağ) için çözülür,
+   reprojection hatası küçük olan seçilir.
+2. **IPPE + LM iyileştirme:** OpenCV IPPE çok parçalı dizilimde gürültüsüz veride bile
+   ~3 px hata bırakıyor; `solvePnPRefineLM` ile düzeltiliyor.
+3. **Reprojection kapısı:** RMS > `max_reproj_rmse_px` (10 px) olan çözüm yayınlanmaz.
+4. **Leave-one-out:** ≥3 parçada hata büyükse her parça sırayla dışarıda bırakılır.
+5. **En az `min_parts` (2) parça:** tek parçada yaw belirsiz (medyan 33°).
+
+| (medyan / p90) | Ön: yayın | Ön: merkez | Ön: yaw | Arka: yayın | Arka: merkez | Arka: yaw |
+|---|---|---|---|---|---|---|
+| Eski config, eski algoritma | 246/246 | 0.328 / 0.975 m | 8.4 / 36.7° | 215/215 | 0.316 / 2.257 m | 10.0 / 86.5° |
+| Yeni config, eski algoritma | 246/246 | 0.081 / 0.397 m | 1.0 / 36.7° | 215/215 | 0.433 / 1.236 m | 7.3 / 46.7° |
+| Yeni config + 1–5 | 212/246 | **0.053 / 0.180 m** | **0.9 / 2.1°** | 210/215 | **0.066 / 0.204 m** | **0.7 / 2.7°** |
+
+2 parçalı karelerdeki patlama (1.73 m medyan) ortadan kalktı: 37 karenin 20'si tutarlı
+bulunup yayınlanıyor (0.047 m, 1.5°), geri kalanı reddediliyor. `min_confidence`'ı 0.1'den
+0.4'e çıkarmak sonucu değiştirmedi.
+
+Açık: kovaryans hâlâ sabit yer tutucu; KF eklenirken `rmse_px`, parça sayısı ve mesafeye
+göre ölçeklenmeli (`solve_gate_pose` bunları döndürüyor).
+
+## 6. Yeni model (best.pt, 18.12.2026) — gate_detections_20261218_223824, 558 kare
+
+Aynı seed (1) ile aynı poz dizisi. Kayıtta araç pozda tutuldu (`hold_period_s` 0.2 s): taze
+simde kontrolcü yokken araç pozitif yüzdüğü için ışınlandıktan sonra ~0.3 m/s yüzeye çıkıyordu.
+
+Sınıf sırası config ile aynı (GT projeksiyonu ile bbox IoU > 0.3 eşleşmesi):
+0 sol bacak, 1 survey, 2 divider, 3 sar, 4 sağ bacak. Bacaklarda %5–10 IoU < 0.3 (kenarda
+kesilen / uzak bbox'lar), birkaç bacak–divider karışması var.
+
+| | eski model (204303) | yeni model (223824) |
+|---|---|---|
+| tespit / boş kare | 1892 / 114 | 2005 / 105 |
+| 5 parçalı kare | 138 | 245 |
+| ön, yayın | 212/246 | 218/239 |
+| ön, merkez medyan / p90 | 0.053 / 0.180 m | 0.052 / 0.131 m |
+| ön, yaw medyan / p90 | 0.9 / 2.1° | 0.6 / 1.7° |
+| arka, yayın | 210/215 | 205/212 |
+| arka, merkez medyan / p90 | 0.066 / 0.204 m | 0.057 / 0.152 m |
+| arka, yaw medyan / p90 | 0.7 / 2.7° | 0.5 / 1.4° |
+
+(son algoritma: aynalama + LM + 10 px kapısı + leave-one-out + min 2 parça)
+
+Yeni modelde mesafeye göre merkez hatası (medyan / p90): 1.5–4 m 0.029 / 0.090 m,
+4–7 m 0.057 / 0.114 m, 7–10 m 0.094 / 0.187 m. 7 m üstünde karelerin ancak 111/201'i
+yayınlanıyor (çoğu tespit yok ya da tek parça).

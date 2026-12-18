@@ -4,7 +4,8 @@ Kapı tespit veri seti: aracı rastgele pozlara ışınlar, tespitleri ve kapın
 
 Her poz için:
   1. araç Gazebo set_pose ile kapının önüne ya da arkasına ışınlanır,
-  2. settle_s kadar (sim zamanı) beklenir, eski kareler atılır,
+  2. araç pozda tutulur (hold_period_s aralıkla tekrar ışınlanır; araç pozitif yüzer),
+     settle_s kadar (sim zamanı) beklenir, eski kareler atılır,
   3. sonraki frames_per_pose kare için modelin TÜM tespitleri ve o karedeki ground truth yazılır.
 
 CSV: her satır bir tespit. Tespit olmayan karelerde de bir satır yazılır (n_det=0, tespit
@@ -18,6 +19,7 @@ import json
 import math
 import os
 import subprocess
+import threading
 import time
 from collections import deque
 from datetime import datetime
@@ -106,6 +108,7 @@ class GateDetectionDataset(Node):
             'min_z': -2.0,
             'max_z': -0.3,
             'max_gt_dt_s': 0.05,
+            'hold_period_s': 0.2,       # kayıt boyunca aracı pozda tutmak için tekrar ışınla
             'max_pose_drift_m': 0.5,     # GT araç konumu ışınlanan konumdan bu kadar uzaksa atla
             'seed': 1,
             'output_dir': os.path.expanduser('~/gate_pnp_logs'),
@@ -128,6 +131,10 @@ class GateDetectionDataset(Node):
         self.gt_buffer = deque(maxlen=500)
         self.collecting_after = None      # bu zamandan sonraki kareler toplanır
         self.frames = []
+        self.hold_target = None           # (pos, yaw): arka plan thread'i aracı burada tutar
+        self._hold_stop = threading.Event()
+        self._hold_thread = threading.Thread(target=self._hold_loop, daemon=True)
+        self._hold_thread.start()
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -219,6 +226,14 @@ class GateDetectionDataset(Node):
         except subprocess.TimeoutExpired:
             return False
         return 'data: true' in out.stdout
+
+    def _hold_loop(self):
+        """Kontrolcü yokken araç yüzeye çıkar; hold_target'a periyodik tekrar ışınla."""
+        while not self._hold_stop.is_set():
+            target = self.hold_target
+            if target is not None and self.p['hold_period_s'] > 0.0:
+                self.set_pose(*target)
+            self._hold_stop.wait(max(self.p['hold_period_s'], 0.05))
 
     def current_pose(self):
         try:
@@ -328,9 +343,11 @@ class GateDetectionDataset(Node):
             try:
                 for sample in range(n):
                     side, pos, yaw = self.sample_pose()
+                    self.hold_target = None
                     if not self.set_pose(pos, yaw):
                         stats['poses_failed'] += 1
                         continue
+                    self.hold_target = (pos, yaw)
                     # Işınlanma anı: /odom aracı yeni konumda gösterdiği ilk mesaj
 
                     def arrived():
@@ -369,6 +386,8 @@ class GateDetectionDataset(Node):
                             f"{sample + 1}/{n}  kare={stats['frames']}  "
                             f"tespit={stats['detections']}")
             finally:
+                self.hold_target = None
+                self._hold_stop.set()
                 if start_pose is not None:
                     self.set_pose(*start_pose)
                 self.write_metadata(json_path, os.path.basename(csv_path), stats)
