@@ -24,7 +24,7 @@ from utils.estimation_helper import (
     best_detection_per_class,
     is_inside_image,
     part_corners_3d,
-    solve_gate_pnp,
+    solve_gate_pose,
     transform_to_odom,
 )
 
@@ -33,8 +33,8 @@ from .gate_detect_config import GATE_PARTS_REGISTRY
 PART_CORNERS_3D = {}
 for part_id, part in GATE_PARTS_REGISTRY.items():
     corners = part_corners_3d(part)
-    PART_CORNERS_3D[str(part_id)] = corners
-    PART_CORNERS_3D[part['name']] = corners
+    PART_CORNERS_3D[str(part_id)] = (part['name'], corners)
+    PART_CORNERS_3D[part['name']] = (part['name'], corners)
 
 # TODO: Jacobian'dan gerçek kovaryans.
 PLACEHOLDER_COV_CAM = np.diag([0.02 ** 2, 0.02 ** 2, 0.08 ** 2])
@@ -53,6 +53,8 @@ class GateEstimationNode(LifecycleNode):
         self.declare_parameter('min_confidence', 0.1)
         self.declare_parameter('edge_margin_px', 3.0)
         self.declare_parameter('tf_timeout_s', 0.05)
+        self.declare_parameter('max_reproj_rmse_px', 10.0)
+        self.declare_parameter('min_parts', 2)
         # KF için (henüz kullanılmıyor)
         self.declare_parameter('reject_m', 0.3)
         self.declare_parameter('kf_q', 0.002)
@@ -62,6 +64,8 @@ class GateEstimationNode(LifecycleNode):
         self.min_confidence = None
         self.edge_margin = None
         self.tf_timeout = None
+        self.max_reproj_rmse = None
+        self.min_parts = None
 
         # Kamera kalibrasyon verileri
         self.K = None
@@ -87,6 +91,8 @@ class GateEstimationNode(LifecycleNode):
         self.min_confidence = self.get_parameter('min_confidence').value
         self.edge_margin = self.get_parameter('edge_margin_px').value
         self.tf_timeout = Duration(seconds=self.get_parameter('tf_timeout_s').value)
+        self.max_reproj_rmse = self.get_parameter('max_reproj_rmse_px').value
+        self.min_parts = self.get_parameter('min_parts').value
 
         pose_topic = self.get_parameter('pose_topic').value
         camera_info_topic = self.get_parameter('camera_info_topic').value
@@ -153,7 +159,7 @@ class GateEstimationNode(LifecycleNode):
             self.camera_info_sub = None
 
         if self.pose_pub is not None:
-            self.destroy_publisher(self.pose_pub)
+            self.destroy_lifecycle_publisher(self.pose_pub)
             self.pose_pub = None
 
         if self.tf_listener is not None:
@@ -183,15 +189,17 @@ class GateEstimationNode(LifecycleNode):
             self.get_logger().warn('camera_info bekleniyor.', throttle_duration_sec=2.0)
             return
 
-        correspondences = self.build_correspondences(msg.detections)
-        if correspondences is None:
+        observations = self.build_observations(msg.detections)
+        if len(observations) < self.min_parts:
             return
-        obj_pts, img_pts = correspondences
-        pnp = solve_gate_pnp(self.K, self.dist_coeffs, obj_pts, img_pts)
-        if pnp is None:
-            self.get_logger().warn('solvePnP başarısız.', throttle_duration_sec=2.0)
+        pose = solve_gate_pose(observations, self.K, self.dist_coeffs,
+                               max_rmse_px=self.max_reproj_rmse, min_parts=self.min_parts)
+        if pose is None:
+            self.get_logger().debug(
+                f'{len(observations)} parça ile tutarlı çözüm yok '
+                f'(reproj > {self.max_reproj_rmse} px), kare atlandı')
             return
-        center_cam, R_cam_gate = pnp
+        center_cam, R_cam_gate = pose['center'], pose['R']
 
         result = self.to_odom(msg.header, center_cam, PLACEHOLDER_COV_CAM, R_cam_gate)
         if result is None:
@@ -203,22 +211,19 @@ class GateEstimationNode(LifecycleNode):
 
     # ------------------------------------------------------------------ adımlar
 
-    def build_correspondences(self, detections):
+    def build_observations(self, detections):
         best = best_detection_per_class(detections, self.min_confidence, PART_CORNERS_3D)
 
-        obj_pts, img_pts = [], []
-        for name, det in best.items():
+        observations = []
+        for class_name, det in best.items():
             corners_px = bbox_corners_px(det)
             if not is_inside_image(
                 corners_px, self.img_width, self.img_height, self.edge_margin
             ):
                 continue
-            obj_pts.append(PART_CORNERS_3D[name])
-            img_pts.append(corners_px)
-
-        if not obj_pts:
-            return None
-        return np.vstack(obj_pts), np.vstack(img_pts)
+            part_name, corners_3d = PART_CORNERS_3D[class_name]
+            observations.append((part_name, corners_3d, corners_px))
+        return observations
 
     def to_odom(self, header, center_cam, cov_cam, R_cam_gate):
         try:
