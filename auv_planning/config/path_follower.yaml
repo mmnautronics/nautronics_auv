@@ -1,0 +1,27 @@
+path_follower:
+  ros__parameters:
+    output: axis_demand
+    odom_topic: /odometry/filtered
+    axis_demand_topic: /axis_demand
+    rate: 20.0
+    odom_timeout: 0.5
+    lookahead: 1.0
+    switch_radius: 0.3
+    align_before_move: true
+    align_tol_deg: 20.0
+    tol_xy: 0.2
+    tol_z: 0.15
+    tol_yaw_deg: 5.0
+    kp_xy: 0.06
+    ki_xy: 0.005
+    kd_xy: 0.1
+    kp_z: 0.6
+    ki_z: 0.05
+    kd_z: 0.3
+    kp_yaw: 0.5
+    ki_yaw: 0.0
+    kd_yaw: 0.0
+    max_xy: 0.06
+    max_z: 0.3
+    max_yaw: 0.3
+    i_limit: 2.0

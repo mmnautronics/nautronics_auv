@@ -17,8 +17,10 @@ degistirilebilir.
 import math
 
 import rclpy
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from auv_interfaces.msg import AxisDemand
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 
@@ -75,15 +77,14 @@ class WaypointFollower(Node):
 
         # Baglanti
         self.declare_parameter('odom_topic', '/odometry/filtered')
+        self.declare_parameter('output', 'axis_demand')
         self.declare_parameter('cmd_topic', '/cmd_vel')
+        self.declare_parameter('axis_demand_topic', '/axis_demand')
         self.declare_parameter('rate', 20.0)            # [Hz]
         self.declare_parameter('odom_timeout', 0.5)     # [s]
 
         # Hedef (odom cercevesi, ENU). z negatif = su alti.
         self.declare_parameter('enabled', False)
-        # Etkinlestirilince x, y ve yaw hedefini aracin o anki konumu yap
-        # (arac oldugu yerde target_z'ye dalar).
-        self.declare_parameter('hold_on_enable', True)
         self.declare_parameter('target_x', 0.0)
         self.declare_parameter('target_y', 0.0)
         self.declare_parameter('target_z', -1.0)
@@ -129,14 +130,21 @@ class WaypointFollower(Node):
         self.pid_z = PID()
         self.pid_yaw = PID()
 
+        self.output = self.p('output')
+        if self.output not in ('axis_demand', 'cmd_vel'):
+            raise ValueError(f"output '{self.output}': axis_demand ya da cmd_vel olmali")
+        if self.output == 'axis_demand':
+            cmd_topic = self.p('axis_demand_topic')
+            self.cmd_pub = self.create_publisher(AxisDemand, cmd_topic, 10)
+        else:
+            self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
         self.create_subscription(Odometry, odom_topic, self.on_odom, 10)
-        self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
 
         self.create_timer(self.dt_nominal, self.control_step)
         self.create_timer(1.0, self.print_state)
 
         self.get_logger().info(
-            f'{node_name}: {odom_topic} -> {cmd_topic} @ {rate} Hz')
+            f'{node_name}: {odom_topic} -> {cmd_topic} ({self.output}) @ {rate} Hz')
 
     def p(self, name):
         return self.get_parameter(name).value
@@ -152,6 +160,16 @@ class WaypointFollower(Node):
         self.last_odom_time = self.get_clock().now()
 
     def publish_cmd(self, surge, sway, heave, yaw_effort_enu):
+        if self.output == 'axis_demand':
+            msg = AxisDemand()
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.header.frame_id = 'base_link'
+            msg.surge = float(surge)
+            msg.sway = float(sway)
+            msg.heave = float(heave)
+            msg.yaw = float(yaw_effort_enu)
+            self.cmd_pub.publish(msg)
+            return
         cmd = Twist()
         cmd.linear.x = float(surge)
         cmd.linear.y = float(sway)
@@ -172,28 +190,22 @@ class WaypointFollower(Node):
 
     def on_enable(self):
         """enabled false -> true gecisinde bir kez cagrilir."""
-        if self.p('hold_on_enable'):
-            self.hold_current_pose()
+
+    def on_goal_reached(self):
+        self.set_parameters([Parameter('enabled', value=False)])
 
     def get_target(self):
         """Bu adimin hedefi: (x, y, z, yaw_rad) ya da None (dur)."""
         return (float(self.p('target_x')), float(self.p('target_y')),
                 float(self.p('target_z')), math.radians(float(self.p('target_yaw_deg'))))
 
-    def hold_current_pose(self):
-        x, y, _, yaw = self.pose
-        self.set_parameters([
-            Parameter('target_x', Parameter.Type.DOUBLE, float(x)),
-            Parameter('target_y', Parameter.Type.DOUBLE, float(y)),
-            Parameter('target_yaw_deg', Parameter.Type.DOUBLE, float(math.degrees(yaw))),
-        ])
-        self.get_logger().info(
-            f'Hedef su anki konum yapildi: ({x:.2f}, {y:.2f}), yaw {math.degrees(yaw):.1f} deg')
-
     # ------------------------------------------------------------- control
 
+    def is_enabled(self):
+        return bool(self.p('enabled'))
+
     def control_step(self):
-        enabled = bool(self.p('enabled'))
+        enabled = self.is_enabled()
         now = self.get_clock().now()
 
         # Kapatildiginda bir kez dur komutu gonder.
@@ -265,7 +277,6 @@ class WaypointFollower(Node):
 
         self.publish_cmd(surge, sway, heave, yaw_eff)
 
-        # Varis kontrolu (sadece bilgi; kontrol devam eder ve araci noktada tutar)
         dist = math.hypot(ex_w, ey_w)
         at_goal = (dist < float(self.p('tol_xy'))
                    and abs(e_z) < float(self.p('tol_z'))
@@ -275,6 +286,8 @@ class WaypointFollower(Node):
                 f'HEDEFE VARILDI: mesafe {dist:.2f} m, dz {e_z:.2f} m, '
                 f'dyaw {math.degrees(e_yaw):.1f} deg')
         self.reached = at_goal
+        if at_goal:
+            self.on_goal_reached()
 
     # ---------------------------------------------------------------- debug
 
@@ -294,9 +307,11 @@ class WaypointFollower(Node):
 def run(node_class, args=None):
     rclpy.init(args=args)
     node = node_class()
+    executor = MultiThreadedExecutor()
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         try:

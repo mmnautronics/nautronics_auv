@@ -45,7 +45,6 @@ class Path:
             last = self.seg == self.n_segments - 1
             dist_b = math.hypot(b[0] - x, b[1] - y)
             # Noktaya switch_radius kadar yaklasinca siradaki parcaya gec.
-            # Son noktada gorev biter ama arac o noktada tutulmaya devam eder.
             if dist_b < switch_radius and abs(b[2] - z) < tol_z:
                 if last:
                     self.done = True
