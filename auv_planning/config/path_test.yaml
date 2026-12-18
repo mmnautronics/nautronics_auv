@@ -1,0 +1,11 @@
+# Kare test yolu (odom cercevesi, metre). (0, 0) aracin EKF baslatildigindaki yeri.
+# Tum sayilar ondalikli yazilmali (1 degil 1.0), yoksa ROS tip hatasi verir.
+path_follower:
+  ros__parameters:
+    use_sim_time: true
+    waypoints: [0.0, 0.0, -1.0,    # yerinde 1 m'ye dal
+                0.0, 4.0, -1.0,    # 4 m sola
+                4.0, 4.0, -1.0,    # 4 m ileri
+                0.0, 0.0, -1.0]    # baslangica don
+    lookahead: 1.0
+    switch_radius: 0.5

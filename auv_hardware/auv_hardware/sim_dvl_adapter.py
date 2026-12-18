@@ -389,14 +389,23 @@ class SimDvlAdapter(Node):
 
     @staticmethod
     def _resolve_covar(raw_covar, variance):
-        covar = list(raw_covar)
-        if len(covar) == 9 and any(covar):
+        # sim_dvl_bridge, bilinmeyen kovaryansi -1 ile isaretler. Eski kontrol
+        # (any(covar)) -1'i gecerli sayip EKF'ye negatif varyans gonderiyordu.
+        # Sadece sonlu ve kosegeni pozitif bir matrisi kabul et; aksi halde
+        # velocity_variance parametresine dus.
+        covar = [float(v) for v in raw_covar]
+        diagonal_ok = (
+            len(covar) == 9
+            and all(math.isfinite(v) for v in covar)
+            and all(covar[i] > 0.0 for i in (0, 4, 8))
+        )
+        if diagonal_ok:
             return covar
-        diagonal = [0.0] * 9
-        diagonal[0] = variance
-        diagonal[4] = variance
-        diagonal[8] = variance
-        return diagonal
+        fallback = [0.0] * 9
+        fallback[0] = variance
+        fallback[4] = variance
+        fallback[8] = variance
+        return fallback
 
 
 def main(args=None):

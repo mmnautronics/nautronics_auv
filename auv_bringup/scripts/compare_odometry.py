@@ -1,106 +1,108 @@
 #!/usr/bin/env python3
+"""Gazebo ground truth (/odom) ile EKF (/odometry/filtered) karsilastirmasi.
 
+Her saniye basar:
+  - konum: iki kaynagin baslangictan beri yer degistirmesi ve aralarindaki fark
+  - yaw: iki kaynagin mutlak yaw'i ve aralarindaki fark (ENU, derece)
+  - kayma: konum hatasinin katedilen yola orani (%)
+
+Baslangic referansi, IKI kaynaktan da mesaj geldigi ilk anda ayni anda alinir;
+boylece EKF gec baslasa bile arac o arada hareket ettiyse hata sisirilmez.
+EKF mutlak yaw kullandigi icin (ekf.yaml) iki cercevenin eksenleri ayni yone
+bakar; yer degistirmeler dogrudan karsilastirilabilir.
+
+    ros2 run auv_bringup compare_odometry.py
+"""
 import math
+
 import rclpy
-from rclpy.node import Node
 from nav_msgs.msg import Odometry
+from rclpy.node import Node
+
+from auv_control.angles import normalize_angle, yaw_from_quaternion
+
+GAZEBO = 0
+EKF = 1
+MAX_STAMP_GAP_S = 0.2
+
+
+def stamp_to_sec(stamp):
+    return stamp.sec + stamp.nanosec * 1e-9
 
 
 class CompareOdometry(Node):
     def __init__(self):
         super().__init__('compare_odometry')
 
-        self.start = [None, None]
-        self.start_yaw = [None, None]
-        self.current = [None, None]
-        self.stamps = [None, None]
+        self.latest = [None, None]      # (t, (x, y, z), yaw)
+        self.start = None               # [(x, y, z), (x, y, z)]
+        self.prev_gazebo_pos = None
+        self.distance = 0.0
 
         self.create_subscription(
-            Odometry, '/odom',
-            lambda msg: self.callback(msg, 0), 10
-        )
-
+            Odometry, '/odom', lambda m: self.callback(m, GAZEBO), 10)
         self.create_subscription(
-            Odometry, '/odometry/filtered',
-            lambda msg: self.callback(msg, 1), 10
-        )
-
-        self.create_timer(1.0, self.compare)
-
-    @staticmethod
-    def get_yaw(q):
-        siny = 2.0 * (q.w * q.z + q.x * q.y)
-        cosy = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
-        return math.atan2(siny, cosy)
+            Odometry, '/odometry/filtered', lambda m: self.callback(m, EKF), 10)
+        self.create_timer(1.0, self.report)
 
     def callback(self, msg, index):
         p = msg.pose.pose.position
+        q = msg.pose.pose.orientation
         position = (p.x, p.y, p.z)
+        yaw = yaw_from_quaternion(q.x, q.y, q.z, q.w)
+        self.latest[index] = (stamp_to_sec(msg.header.stamp), position, yaw)
 
-        if self.start[index] is None:
-            self.start[index] = position
-            self.start_yaw[index] = self.get_yaw(
-                msg.pose.pose.orientation
-            )
+        if self.start is None and None not in self.latest:
+            self.start = [self.latest[GAZEBO][1], self.latest[EKF][1]]
+            self.prev_gazebo_pos = self.latest[GAZEBO][1]
+            self.get_logger().info('Baslangic referansi alindi (iki kaynak birlikte).')
 
-        self.current[index] = position
-        self.stamps[index] = (
-            msg.header.stamp.sec +
-            msg.header.stamp.nanosec * 1e-9
-        )
+        if index == GAZEBO and self.prev_gazebo_pos is not None:
+            self.distance += math.dist(position, self.prev_gazebo_pos)
+            self.prev_gazebo_pos = position
 
     def displacement(self, index):
-        return [
-            self.current[index][i] - self.start[index][i]
-            for i in range(3)
-        ]
+        current = self.latest[index][1]
+        origin = self.start[index]
+        return [current[i] - origin[i] for i in range(3)]
 
-    def aligned_displacement(self, index):
-        dx, dy, dz = self.displacement(index)
-        yaw = self.start_yaw[index]
-
-        c = math.cos(yaw)
-        s = math.sin(yaw)
-
-        return [
-            c * dx + s * dy,
-            -s * dx + c * dy,
-            dz
-        ]
-
-    @staticmethod
-    def distance(a, b):
-        return math.sqrt(
-            sum((a[i] - b[i]) ** 2 for i in range(3))
-        )
-
-    def compare(self):
-        if None in self.current:
+    def report(self):
+        if self.start is None:
+            self.get_logger().info(
+                'Iki kaynaktan da mesaj bekleniyor (/odom, /odometry/filtered)...',
+                throttle_duration_sec=5.0)
             return
 
-        if abs(self.stamps[0] - self.stamps[1]) > 0.5:
+        gap = abs(self.latest[GAZEBO][0] - self.latest[EKF][0])
+        if gap > MAX_STAMP_GAP_S:
+            self.get_logger().warn(
+                f'Zaman damgalari {gap:.2f} s ayri; bu tur atlandi.',
+                throttle_duration_sec=5.0)
             return
 
-        gazebo = self.displacement(0)
-        ekf = self.displacement(1)
+        gazebo = self.displacement(GAZEBO)
+        ekf = self.displacement(EKF)
+        error = math.dist(gazebo, ekf)
+        error_xy = math.hypot(gazebo[0] - ekf[0], gazebo[1] - ekf[1])
 
-        gazebo_aligned = self.aligned_displacement(0)
-        ekf_aligned = self.aligned_displacement(1)
+        yaw_gz = self.latest[GAZEBO][2]
+        yaw_ekf = self.latest[EKF][2]
+        yaw_error = normalize_angle(yaw_gz - yaw_ekf)
 
-        print(f"Gazebo: {[round(x, 3) for x in gazebo]}")
-        print(f"EKF:    {[round(x, 3) for x in ekf]}")
-        print(f"Raw error: {self.distance(gazebo, ekf):.3f} m")
+        drift = f'{100.0 * error / self.distance:5.1f} %' if self.distance > 0.5 else '  --  '
 
         print(
-            "Yaw-aligned error: "
-            f"{self.distance(gazebo_aligned, ekf_aligned):.3f} m\n"
+            f'Gazebo {[round(v, 2) for v in gazebo]} | EKF {[round(v, 2) for v in ekf]}\n'
+            f'  konum hatasi {error:6.3f} m (yatay {error_xy:6.3f} m) | '
+            f'yol {self.distance:6.2f} m | kayma {drift}\n'
+            f'  yaw Gazebo {math.degrees(yaw_gz):7.1f} | EKF {math.degrees(yaw_ekf):7.1f} | '
+            f'yaw hatasi {math.degrees(yaw_error):6.2f} derece\n'
         )
 
 
 def main():
     rclpy.init()
     node = CompareOdometry()
-
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
