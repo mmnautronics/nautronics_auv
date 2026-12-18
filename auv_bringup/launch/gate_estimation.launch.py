@@ -34,6 +34,10 @@ def autostart(node, label):
     return [activate_on_inactive, configure]
 
 
+def arg_value(name, value_type=float):
+    return ParameterValue(LaunchConfiguration(name), value_type=value_type)
+
+
 def generate_launch_description():
     use_sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
     conf = ParameterValue(LaunchConfiguration('conf'), value_type=float)
@@ -73,11 +77,17 @@ def generate_launch_description():
         parameters=[{
             'use_sim_time': use_sim_time,
             'camera_info_topic': LaunchConfiguration('camera_info_topic'),
-            'odom_frame': 'odom',
+            'odom_frame': LaunchConfiguration('odom_frame'),
             'min_confidence': conf,
-            'max_reproj_rmse_px': ParameterValue(LaunchConfiguration('max_reproj_rmse_px'),
-                                                 value_type=float),
-            'min_parts': ParameterValue(LaunchConfiguration('min_parts'), value_type=int),
+            'max_reproj_rmse_px': arg_value('max_reproj_rmse_px'),
+            'min_parts': arg_value('min_parts', int),
+            'face_offset_m': arg_value('face_offset_m'),
+            'sigma_min_px': arg_value('sigma_min_px'),
+            'meas_cov_scale': arg_value('meas_cov_scale'),
+            'kf_q': arg_value('kf_q'),
+            'kf_q_yaw': arg_value('kf_q_yaw'),
+            'kf_gate_chi2': arg_value('kf_gate_chi2'),
+            'kf_max_rejects': arg_value('kf_max_rejects', int),
         }],
     )
 
@@ -92,6 +102,21 @@ def generate_launch_description():
         DeclareLaunchArgument('conf', default_value='0.5'),
         DeclareLaunchArgument('max_reproj_rmse_px', default_value='10.0'),
         DeclareLaunchArgument('min_parts', default_value='2'),
+        DeclareLaunchArgument('odom_frame', default_value='odom'),
+        DeclareLaunchArgument('face_offset_m', default_value='0.0381',
+                              description='Boru ekseni -> görünen yüzey (yarım boru kalınlığı)'),
+        DeclareLaunchArgument('sigma_min_px', default_value='1.0',
+                              description='PnP kovaryansı için en küçük piksel gürültüsü'),
+        DeclareLaunchArgument('meas_cov_scale', default_value='4.0',
+                              description='Ölçüm kovaryansı çarpanı'),
+        DeclareLaunchArgument('kf_q', default_value='0.0001',
+                              description='KF konum süreç gürültüsü (m^2/s), odom kayması'),
+        DeclareLaunchArgument('kf_q_yaw', default_value='0.0001',
+                              description='KF yaw süreç gürültüsü (rad^2/s)'),
+        DeclareLaunchArgument('kf_gate_chi2', default_value='18.47',
+                              description='Aykırı ölçüm eşiği (chi-kare, 4 serbestlik)'),
+        DeclareLaunchArgument('kf_max_rejects', default_value='10',
+                              description='Bu kadar tutarlı reddedilen ölçümde yeniden başlat'),
         DeclareLaunchArgument('image_topic', default_value='/camera/front'),
         DeclareLaunchArgument('camera_info_topic', default_value='/camera/front/camera_info'),
 

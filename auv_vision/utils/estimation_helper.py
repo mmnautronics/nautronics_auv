@@ -70,14 +70,15 @@ def mirror_corners_lr(corners_px):
 
 
 def solve_gate_pose(observations, K, dist_coeffs, max_rmse_px=None,
-                    min_parts=1, leave_one_out=True):
+                    min_parts=1, leave_one_out=True, face_offset_m=0.0):
     if len(observations) < max(min_parts, 1):
         return None
 
     def best_for(subset):
-        obj = np.vstack([o for _, o, _ in subset])
+        obj_axis = np.vstack([o for _, o, _ in subset])
         best = None
         for back in (False, True):
+            obj = obj_axis + np.array([0.0, 0.0, face_offset_m if back else -face_offset_m])
             img = np.vstack([mirror_corners_lr(i) if back else i for _, _, i in subset])
             sol = solve_gate_pnp(K, dist_coeffs, obj, img)
             if sol is None:
@@ -88,7 +89,8 @@ def solve_gate_pose(observations, K, dist_coeffs, max_rmse_px=None,
             rmse = reprojection_rmse(K, dist_coeffs, obj, img, center, R)
             if best is None or rmse < best['rmse_px']:
                 best = {'center': center, 'R': R, 'rmse_px': rmse,
-                        'parts': [n for n, _, _ in subset], 'back': back}
+                        'parts': [n for n, _, _ in subset], 'back': back,
+                        'object_points': obj, 'image_points': img}
         return best
 
     best = best_for(observations)
@@ -114,3 +116,47 @@ def transform_to_odom(R_oc, t_oc, center_cam, cov_cam, R_cam_gate):
     pass_dir_odom = R_oc @ R_cam_gate[:, 2]
     yaw_odom = math.atan2(pass_dir_odom[1], pass_dir_odom[0])
     return center_odom, cov_odom, yaw_odom
+
+
+def skew(v):
+    return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+
+
+def _residuals(K, dist_coeffs, object_points, image_points, center, R):
+    rvec, _ = cv2.Rodrigues(R)
+    proj, _ = cv2.projectPoints(object_points, rvec, center, K, dist_coeffs)
+    return (proj.reshape(-1, 2) - image_points).ravel()
+
+
+def pose_covariance(K, dist_coeffs, object_points, image_points, center, R,
+                    sigma_min_px=1.0, eps=1e-6):
+    center = np.asarray(center, dtype=np.float64).ravel()
+    r0 = _residuals(K, dist_coeffs, object_points, image_points, center, R)
+    J = np.zeros((r0.size, 6))
+    for i in range(6):
+        d = np.zeros(6)
+        d[i] = eps
+        plus, minus = [], []
+        for sign, out in ((1.0, plus), (-1.0, minus)):
+            dR, _ = cv2.Rodrigues(sign * d[:3])
+            out.append(_residuals(K, dist_coeffs, object_points, image_points,
+                                  center + sign * d[3:], dR @ R))
+        J[:, i] = (plus[0] - minus[0]) / (2.0 * eps)
+    dof = max(r0.size - 6, 1)
+    sigma = max(math.sqrt(float(r0 @ r0) / dof), sigma_min_px)
+    cov = sigma ** 2 * np.linalg.pinv(J.T @ J)
+    return 0.5 * (cov + cov.T), sigma
+
+
+def gate_measurement_odom(R_oc, t_oc, center_cam, R_cam_gate, cov_cam6):
+    center_odom = R_oc @ center_cam + t_oc
+    c = R_cam_gate[:, 2]
+    d = R_oc @ c
+    yaw = math.atan2(d[1], d[0])
+    h = np.array([-d[1], d[0], 0.0]) / max(d[0] ** 2 + d[1] ** 2, 1e-9)
+    G = np.zeros((4, 6))
+    G[3, :3] = h @ (-R_oc @ skew(c))
+    G[:3, 3:] = R_oc
+    z = np.array([center_odom[0], center_odom[1], center_odom[2], yaw])
+    cov = G @ cov_cam6 @ G.T
+    return z, 0.5 * (cov + cov.T)
