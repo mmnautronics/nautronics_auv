@@ -94,7 +94,7 @@ Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 | Lint (pre-commit) | YAML/XML syntax, large files, [ruff](ruff.toml) bug checks (undefined names, unused imports/variables) | seconds |
 | Lint workflows | `actionlint` on the GitHub workflows | seconds |
 | Entry points & launch files | every `console_scripts` module exists, every launch file only starts executables that exist ([`tools/ci/check_ros_entrypoints.py`](tools/ci/check_ros_entrypoints.py)) | seconds |
-| Unit tests (no ROS) | pure-logic pytest tests in `auv_control/test` and `auv_vision/test` | seconds |
+| Unit tests (no ROS) | pure-logic pytest tests in `auv_control/test`, `auv_vision/test` and `auv_c2/test` | seconds |
 | ROS humble build & test | `rosdep` + `colcon build`, imports every node module, `colcon test` | minutes |
 
 Run the same checks locally before pushing:
@@ -103,7 +103,7 @@ Run the same checks locally before pushing:
 pip install pre-commit pytest numpy
 pre-commit install            # now runs on every git commit
 pre-commit run --all-files
-python -m pytest auv_control/test auv_vision/test
+python -m pytest auv_control/test auv_vision/test auv_c2/test
 ```
 
 Known broken launch references are listed in
