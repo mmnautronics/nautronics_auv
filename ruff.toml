@@ -7,8 +7,17 @@ extend-exclude = ["build", "install", "log", "additional_drivers"]
 
 [lint]
 select = [
-  "E9",   # syntax / IO errors
-  "F",    # pyflakes: undefined names, unused imports & variables, redefinitions
+  "E9",     # syntax / IO errors
+  "E7",     # comparisons to None/True, bare except, lambda assignment, ...
+  "F",      # pyflakes: undefined names, unused imports & variables, redefinitions
+  "W6",     # invalid escape sequences
+  "B",      # bugbear: mutable defaults, unused loop variables, calls in defaults, ...
+  "PLE",    # pylint errors
+  "T10",    # leftover debugger calls
+  "ASYNC",  # blocking calls inside async functions
+]
+ignore = [
+  "B905",   # zip() without strict=: style, too noisy for the existing code
 ]
 
 [lint.per-file-ignores]
@@ -16,3 +25,6 @@ select = [
 # Launch files keep nodes that are defined but switched off (left out of the
 # LaunchDescription on purpose), so unused variables are expected there.
 "*/launch/*.py" = ["F841"]
+# Real bug, tolerated until fixed: execute_callback is async and calls time.sleep, which blocks
+# the executor thread while it waits for the first yaw. Remove this line together with the fix.
+"auv_control/auv_control/return_loop_action.py" = ["ASYNC251"]

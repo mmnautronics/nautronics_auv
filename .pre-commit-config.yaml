@@ -7,12 +7,25 @@ repos:
       - id: check-yaml
         args: [--allow-multiple-documents]
       - id: check-xml
+      - id: check-toml
+      - id: check-json
       - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: detect-private-key
+      - id: debug-statements
       - id: check-added-large-files
         args: [--maxkb=5000]
         exclude: ^auv_description/models/prototype_vehicle/meshes/sim\.obj$
       - id: end-of-file-fixer
         files: \.(yml|yaml|xml|xacro|launch\.py|repos|toml|txt|cfg)$
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+        args: [--severity=warning]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.8.6
@@ -28,3 +41,10 @@ repos:
         language: system
         pass_filenames: false
         files: (setup\.py|package\.xml|/launch/.*\.py|tools/ci/.*)$
+      - id: package-xml
+        name: package.xml manifests
+        entry: python3 tools/ci/check_package_xml.py
+        language: python
+        additional_dependencies: ['catkin_pkg>=1.0,<2']
+        pass_filenames: false
+        files: (package\.xml|tools/ci/check_package_xml\.py)$
