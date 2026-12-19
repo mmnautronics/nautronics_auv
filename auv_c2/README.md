@@ -67,6 +67,12 @@ and `assets` capabilities, only `/c2/*` services may be called, and clients
 may not publish topics or change parameters. So the only things the laptop
 can send over the tether are the four C2 services below.
 
+The laptop may still subscribe to any topic, so YOLO debug images,
+`/yolo/detections`, odometry and so on can be viewed in the same window.
+For development that needs publishing, parameters or other services, start
+`c2.launch.py bridge:=false` and your usual foxglove_bridge (not both on
+port 8765).
+
 ### On the laptop – Lichtblick (recommended, MPL-2.0)
 
 1. Get `nautronics.nautronics-c2-<version>.foxe` from the CI artifact
