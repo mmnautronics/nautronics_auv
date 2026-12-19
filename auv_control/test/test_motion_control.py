@@ -5,7 +5,7 @@ import pytest
 from auv_control.position_control import (
     ControllerParams, PositionController, Reference, SpeedCurve, State,
 )
-from auv_control.rc_output_node import demand_to_channels
+from auv_control.rc_mapping import demand_to_channels
 
 DT = 0.05
 SIGNS = dict(surge=1, sway=-1, heave=1, yaw=-1)

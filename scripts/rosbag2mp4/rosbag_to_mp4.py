@@ -119,7 +119,7 @@ def bag_to_mp4(bag_path: str, topic: str | None, output: str, fps: float):
 
         print("[INFO] Dönüştürme başlıyor...")
 
-        for conn, timestamp, rawdata in reader.messages(connections=conns):
+        for conn, _timestamp, rawdata in reader.messages(connections=conns):
             try:
                 msg = typestore.deserialize_cdr(rawdata, conn.msgtype)
                 frame = imgmsg_to_array(msg)

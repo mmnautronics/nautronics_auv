@@ -108,7 +108,10 @@ def layer_normal(red, left, right, course_yaw):
     return wrap(yaw)
 
 
-def refine_course(layers, course_yaw, max_change=math.radians(35.0)):
+MAX_COURSE_CHANGE = math.radians(35.0)
+
+
+def refine_course(layers, course_yaw, max_change=MAX_COURSE_CHANGE):
     sx = sy = 0.0
     for layer in layers:
         weight = (layer.left is not None) + (layer.right is not None)
