@@ -9,11 +9,13 @@ parts:
   detections, camera) into what the referee has to see: geographic position,
   trail (seyir izi), square entries, surfacing, detection record, mission
   timer. It also offers the Start / Abort / plan-upload services.
-- **Foxglove / Lichtblick extension** (`foxglove_extension/`) – the panels on
-  the operator laptop: map with ruler and waypoint editing, mission control
-  buttons and timer, detection snapshot, event log, telemetry. The live
-  camera is the built-in Image panel. `layouts/c2_competition.json` puts
-  them on screen like the example in the şartname.
+- **Foxglove / Lichtblick extension** – the panels on the operator laptop:
+  map with ruler and waypoint editing, mission control buttons and timer,
+  detection snapshot, event log, telemetry. The live camera is the built-in
+  Image panel; `layouts/c2_competition.json` puts them on screen like the
+  example in the şartname. They live in their own repository,
+  [mmnautronics/nautronics_c2_ui](https://github.com/mmnautronics/nautronics_c2_ui), because they run only on the laptop and are built with
+  npm, not colcon.
 
 All decisions and control stay on the vehicle (7.2.2 *Araç Üzerinde
 Otonomi*); the laptop only displays and sends the referee's Start and the
@@ -68,12 +70,12 @@ can send over the tether are the four C2 services below.
 ### On the laptop – Lichtblick (recommended, MPL-2.0)
 
 1. Get `nautronics.nautronics-c2-<version>.foxe` from the CI artifact
-   `nautronics-c2-foxe`, or build it: `cd foxglove_extension && npm ci && npm run package`.
+   `nautronics-c2-foxe` of [mmnautronics/nautronics_c2_ui](https://github.com/mmnautronics/nautronics_c2_ui), or build it there
+   (`npm ci && npm run package`).
 2. Drag the `.foxe` file onto the Lichtblick window, or install it from the
    extensions page of the app settings.
 3. *Open connection → Foxglove WebSocket* `ws://<vehicle-ip>:8765`.
-4. *Layouts → Import* `auv_c2/layouts/c2_competition.json`
-   (installed at `share/auv_c2/layouts/`).
+4. *Layouts → Import* `layouts/c2_competition.json` from nautronics_c2_ui.
 
 ### On the laptop – Foxglove
 
@@ -235,19 +237,21 @@ optional GNSS `NavSatFix`, optional depth `Float64`, optional
 | OpenCV | snapshot annotation | Apache-2.0 |
 | Map tiles (only if used) | background | depends on the source: e.g. OpenStreetMap tiles are ODbL and need "© OpenStreetMap contributors" in the tile attribution setting |
 
-Our code: `auv_c2` Python package Apache-2.0; the extension MPL-2.0 (same
-as Lichtblick). `foxglove_extension/THIRD_PARTY_NOTICES.md` carries the
-licence texts of the bundled libraries.
+Our code: `auv_c2` Python package Apache-2.0; the extension
+(nautronics_c2_ui) MPL-2.0, same as Lichtblick. Its
+`THIRD_PARTY_NOTICES.md` carries the licence texts of the bundled
+libraries.
 
 ## Tests
 
 ```bash
-python3 -m pytest auv_c2/test           # ROS-free logic, message sync, layout
-cd auv_c2/foxglove_extension && npm test # TypeScript geo / plan helpers
+python3 -m pytest auv_c2/test           # ROS-free logic, message sync
 ```
 
-CI runs both (`unit-tests` and `c2-extension` jobs) and builds the package
-in the ROS job.
+CI runs them in the `unit-tests` job and builds the package in the ROS job.
+The panels have their own tests in nautronics_c2_ui; one of them compares
+its TypeScript message types with `auv_interfaces/msg`, so change the C2
+messages in both repositories together.
 
 ## Assumptions
 

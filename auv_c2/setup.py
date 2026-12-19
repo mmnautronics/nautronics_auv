@@ -14,7 +14,6 @@ setup(
         ('share/' + package_name, ['package.xml', 'README.md']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
-        (os.path.join('share', package_name, 'layouts'), glob('layouts/*.json')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

@@ -80,29 +80,6 @@ jobs:
           --ignore-glob='*/test/test_pep257.py'
           auv_control/test auv_vision/test auv_c2/test
 
-  c2-extension:
-    name: C2 extension (typecheck, test, package)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: auv_c2/foxglove_extension
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: auv_c2/foxglove_extension/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run package
-      - name: Upload extension (.foxe)
-        uses: actions/upload-artifact@v7
-        with:
-          name: nautronics-c2-foxe
-          path: auv_c2/foxglove_extension/*.foxe
-
   # ---------------------------------------------------------------- minutes
   ros:
     name: ROS ${{ matrix.ros_distro }} build & test

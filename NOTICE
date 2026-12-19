@@ -50,15 +50,3 @@ Licence: BSD 3-Clause, Copyright (c) 2024 ITU AUV Team
 
 auv_description/worlds/teknofest_pool.world derives from their pool.world;
 the header of that file records this.
-
-
-4. C2 operator panels - bundled JavaScript libraries
----------------------------------------------------
-
-The Foxglove/Lichtblick extension built from auv_c2/foxglove_extension
-bundles Leaflet 1.9.4 (BSD-2-Clause, (c) 2010-2023 Volodymyr Agafonkin,
-(c) 2010-2011 CloudMade) and React / React DOM 18 (MIT, (c) Meta Platforms,
-Inc. and affiliates). Their licence texts are in
-auv_c2/foxglove_extension/THIRD_PARTY_NOTICES.md, which is shipped inside
-the .foxe package. The other tools used by the C2 software (Lichtblick,
-Foxglove, foxglove_bridge) are listed in auv_c2/README.md.

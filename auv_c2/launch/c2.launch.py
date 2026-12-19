@@ -1,8 +1,8 @@
 """Command & Control (K-K) for the competition: foxglove_bridge + c2_bridge.
 
 Runs on the vehicle. The shore laptop opens Lichtblick (or Foxglove), connects
-to ws://<vehicle-ip>:8765 over the tether and loads
-share/auv_c2/layouts/c2_competition.json.
+to ws://<vehicle-ip>:8765 over the tether and loads the layout of the
+mmnautronics/nautronics_c2_ui repository (layouts/c2_competition.json).
 
 The bridge is locked down for the competition (spec 7.2.2: no commands over
 the tether during the mission): the UI may call the /c2/* services only, may

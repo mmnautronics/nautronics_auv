@@ -95,7 +95,6 @@ Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 | Lint workflows | `actionlint` on the GitHub workflows | seconds |
 | Entry points & launch files | every `console_scripts` module exists, every launch file only starts executables that exist ([`tools/ci/check_ros_entrypoints.py`](tools/ci/check_ros_entrypoints.py)) | seconds |
 | Unit tests (no ROS) | pure-logic pytest tests in `auv_control/test`, `auv_vision/test` and `auv_c2/test` | seconds |
-| C2 extension | `npm ci`, typecheck, tests and `.foxe` package of [`auv_c2/foxglove_extension`](auv_c2/foxglove_extension/README.md) (artifact `nautronics-c2-foxe`) | ~1 min |
 | ROS humble build & test | `rosdep` + `colcon build`, imports every node module, `colcon test` | minutes |
 
 Run the same checks locally before pushing:
@@ -119,7 +118,7 @@ with a test next to it in `<package>/test/`.
 This repository consists of several ROS 2 packages:
 
 - **[auv_bt](auv_bt/README.md)**: Behavior Tree implementations for mission planning.
-- **[auv_c2](auv_c2/README.md)**: Command & control (Komuta Kontrol, TEKNOFEST İleri Kategori): vehicle-side `c2_bridge` node and Foxglove/Lichtblick panels (map, ruler, waypoints, Start/Abort, telemetry, detection, event log).
+- **[auv_c2](auv_c2/README.md)**: Command & control (Komuta Kontrol, TEKNOFEST İleri Kategori): vehicle-side `c2_bridge` node. The operator panels (Foxglove/Lichtblick extension) are in [mmnautronics/nautronics_c2_ui](https://github.com/mmnautronics/nautronics_c2_ui).
 - **[auv_cam](auv_cam/README.md)**: Camera handling and image collection nodes.
 - **[auv_control](auv_control/README.md)**: Control algorithms, including thruster mixing and visual servoing.
 - **[auv_description](auv_description/README.md)**: URDF/Xacro descriptions and simulation models.
