@@ -8,9 +8,10 @@ before it starts anything. That catches import errors, typos, and
 get_package_share_directory() calls for packages or files that do not
 exist. No node is started.
 
-Known failures can be listed in tools/ci/known_launch_issues.txt (one
-launch file path per line). A listed file that loads again is reported, so
-the list cannot go stale.
+Known failures can be listed in tools/ci/known_launch_issues.txt, one
+`launch/file.py: text` per line: the file is tolerated only while its error
+contains that text, so a different error in it still fails. A listed file
+that loads again is reported, so the list cannot go stale.
 
 Usage: python3 tools/ci/check_launch_files.py [repo_root]   (ROS sourced)
 """
@@ -29,11 +30,16 @@ from launch.launch_description_sources.python_launch_file_utilities import (
 KNOWN_FILE = Path(__file__).with_name('known_launch_issues.txt')
 
 
-def known() -> set[str]:
+def known() -> dict[str, str]:
     if not KNOWN_FILE.is_file():
-        return set()
-    lines = KNOWN_FILE.read_text(encoding='utf-8').splitlines()
-    return {ln.strip() for ln in lines if ln.strip() and not ln.lstrip().startswith('#')}
+        return {}
+    entries = {}
+    for line in KNOWN_FILE.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if line and not line.startswith('#'):
+            path, _, text = line.partition(': ')
+            entries[path.rstrip(':')] = text.strip()
+    return entries
 
 
 def load(path: Path) -> str | None:
@@ -55,7 +61,7 @@ def main() -> int:
     for path in files:
         rel = path.relative_to(root).as_posix()
         error = load(path)
-        if error and rel in tolerated:
+        if error and rel in tolerated and tolerated[rel] in error:
             print(f'known issue (tolerated): {rel}: {error}')
         elif error:
             print(f'{prefix}{rel}: {error}')

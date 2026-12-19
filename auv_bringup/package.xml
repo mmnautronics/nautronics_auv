@@ -17,7 +17,7 @@
   <exec_depend>auv_vision</exec_depend>
   <exec_depend>auv_bt</exec_depend>
   <exec_depend>auv_planning</exec_depend>
-  <exec_depend>realsense2_camera</exec_depend>
+  <!-- realsense2_camera: used by system_real.launch.py, not installed by rosdep -->
   <exec_depend>gscam2</exec_depend>
   <exec_depend>robot_localization</exec_depend>
   <exec_depend>rclpy</exec_depend>

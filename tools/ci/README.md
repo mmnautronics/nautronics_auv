@@ -55,7 +55,7 @@ Note: `pre-commit run --all-files` runs the fixers (ruff `--fix`, end-of-file, l
 Existing breakage that is tolerated, so that CI flags only **new** problems:
 
 - `known_issues.txt`: problems from `check_ros_entrypoints.py`.
-- `known_launch_issues.txt` (optional): problems from `check_launch_files.py`.
+- `known_launch_issues.txt`: launch files allowed to fail in `check_launch_files.py`, as `file: text`. The file is tolerated only while its error contains that text (for example, realsense2_camera, which rosdep deliberately does not install).
 
 Write one line per problem, using the exact text the check prints. When a problem is fixed, the check reports its line as **stale**: delete that line.
 
