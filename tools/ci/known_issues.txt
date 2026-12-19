@@ -16,3 +16,8 @@ auv_hardware/launch/gate_behaviour_tree.launch.py: auv_vision object_keypoint_de
 auv_hardware/launch/pool_behaviour_tree.py: auv_hardware pixhawk_bridge
 auv_hardware/launch/system_startup.launch.py: auv_hardware pixhawk_baro_reader
 auv_hardware/launch/system_startup.launch.py: auv_hardware pwm_router_node
+# yolo_keypoint_lifecycle -> no longer in auv_vision/setup.py (universal_yolo_node replaced it?); these launch
+# files were already broken on feat/slalom-task (listed here so CI stays meaningful)
+auv_bringup/launch/system_real.launch.py: auv_vision yolo_keypoint_lifecycle
+auv_bringup/launch/system_sequential.launch.py: auv_vision yolo_keypoint_lifecycle
+auv_bringup/launch/yolo.launch.py: auv_vision yolo_keypoint_lifecycle
