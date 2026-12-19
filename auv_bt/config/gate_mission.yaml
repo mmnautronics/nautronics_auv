@@ -1,0 +1,23 @@
+gate_mission:
+  ros__parameters:
+    vehicle_mode: ALT_HOLD
+    side: survey
+    side_offset: 0.762
+    approach_dist: 3.5
+    exit_dist: 1.5
+    pass_depth_offset: 0.0
+    search_depth: -1.0
+    search_turn_step_deg: 20.0
+    search_dwell_s: 2.0
+    lock_window_s: 2.0
+    lock_min_updates: 10
+    lock_sigma_xy: 0.15
+    lock_sigma_yaw_deg: 5.0
+    lock_max_age_s: 1.0
+    refine_s: 3.0
+    dive_timeout_s: 60.0
+    search_timeout_s: 180.0
+    approach_timeout_s: 150.0
+    pass_timeout_s: 90.0
+    mission_timeout_s: 600.0
+    deactivate_perception_on_finish: true

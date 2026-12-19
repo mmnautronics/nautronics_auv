@@ -1,0 +1,14 @@
+universal_yolo_node:
+  ros__parameters:
+    models_dir: ""        # "" -> share/auv_vision/models
+    image_topic: /camera/camera/color/image_raw
+    detections_topic: /yolo/detections
+
+    debug_image_topic: /yolo/debug_image   #/yolo/debug_image/compressed
+    debug_compressed: true
+    debug_jpeg_quality: 50
+
+    task: none
+    model: ""
+    model_type: bbox      # bbox | obb | keypoint
+    conf: 0.5

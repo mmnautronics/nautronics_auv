@@ -20,4 +20,12 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+install(PROGRAMS
+  scripts/compare_odometry.py
+  scripts/imu_covariance.py
+  scripts/depth_to_pose.py
+  scripts/yaw_convention_check.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()

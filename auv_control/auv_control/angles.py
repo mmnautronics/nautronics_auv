@@ -59,3 +59,36 @@ def downward_thrust_body(roll, base_thrust):
     roll is in radians.
     """
     return -base_thrust * math.sin(roll), -base_thrust * math.cos(roll)
+
+
+
+# --- Frame conventions -------------------------------------------------------
+# Pixhawk / MAVLink ATTITUDE (and /current_attitude) use NED world + FRD body:
+#   yaw 0 = North, positive clockwise seen from above.
+# ROS (REP-103), Gazebo /odom and the EKF (/odometry/filtered) use ENU + FLU:
+#   yaw 0 = East, positive counter-clockwise seen from above.
+# Both are radians here; callers convert from/to degrees themselves.
+
+def ned_yaw_to_enu(yaw_ned):
+    """Pixhawk (NED) yaw -> ROS/EKF (ENU) yaw, radians, wrapped to [-pi, pi]."""
+    return normalize_angle(math.pi / 2.0 - yaw_ned)
+
+
+def enu_yaw_to_ned(yaw_enu):
+    """ROS/EKF (ENU) yaw -> Pixhawk (NED) yaw, radians, wrapped to [-pi, pi]."""
+    return normalize_angle(math.pi / 2.0 - yaw_enu)
+
+
+def ned_rpy_to_enu(roll, pitch, yaw):
+    """Pixhawk (NED/FRD) roll, pitch, yaw -> ROS (ENU/FLU), radians."""
+    return roll, -pitch, ned_yaw_to_enu(yaw)
+
+
+def enu_rpy_to_ned(roll, pitch, yaw):
+    """ROS (ENU/FLU) roll, pitch, yaw -> Pixhawk (NED/FRD), radians."""
+    return roll, -pitch, enu_yaw_to_ned(yaw)
+
+
+def yaw_from_quaternion(x, y, z, w):
+    """Yaw (rotation about +Z) of a ROS quaternion, radians."""
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))

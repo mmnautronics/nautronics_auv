@@ -1,7 +1,7 @@
 /front_camera/front_camera_node:
   ros__parameters:
     camera_name: 'front_camera'
-    frame_id: 'front_camera_frame'
+    frame_id: 'front_camera_optical_frame'  # URDF: base_link -> front_camera_link -> front_camera_optical_frame
     sync_sink: false
     #preroll: true
     #use_gst_timestamps: false

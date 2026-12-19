@@ -12,7 +12,6 @@ from launch.actions import SetEnvironmentVariable
 def generate_launch_description():
     pkg_name = 'auv_description'
     pkg_share = get_package_share_directory(pkg_name)
-    
     # 1. Dosya Yolları
     xacro_file = os.path.join(pkg_share, 'models', 'prototype_vehicle', 'prototype.urdf.xacro')
     worlds_dir = os.path.join(pkg_share, 'worlds')
@@ -71,6 +70,7 @@ def generate_launch_description():
             'use_sim_time': True
         }]
     )
+
 
     ros_gz_bridge = Node(
         package='ros_gz_bridge',
@@ -150,7 +150,7 @@ def generate_launch_description():
         arguments=['-d', rviz_config_path],
         condition=IfCondition(use_rviz)
     )
-
+    
     return LaunchDescription([
         rviz_arg,
         sim_time_arg,
@@ -166,7 +166,6 @@ def generate_launch_description():
         sim_dvl,
         sim_pressure,
         SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1'),
-        SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia'),
-        SetEnvironmentVariable('GZ_SIM_RENDER_ENGINE', 'ogre2')
+        SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia')
         # rviz_node
     ])
