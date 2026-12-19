@@ -282,10 +282,13 @@ them in `config/c2_bridge.yaml` or the code.
 ## Open questions / gaps
 
 - **The autonomy does not wait for Start yet.** The existing BT missions
-  (`auv_bt`) start right after launch. They should wait until
-  `/c2/status.state == RUNNING` (and stop on ABORTED), and should drive the
-  route from `/c2/route_local` or `/c2/mission_plan`. Not done here: the
-  competition mission tree for the İleri category does not exist yet.
+  (`auv_bt`) start right after launch. `auv_bt/mission_common/behaviours/c2.py`
+  adds `WaitForC2Start` (waits for `/c2/status.state == RUNNING`) and
+  `C2NotAborted` (fails on ABORTED) for the competition tree, but no tree
+  uses them yet, and none drives the route from `/c2/route_local` /
+  `/c2/mission_plan`: the İleri category mission tree does not exist yet.
+  Until then the Abort button still stops the thrusters
+  (`/rc_output/enable`) and disarms.
 - The autonomy should publish `/mission/finished` if `finish_trigger:
   external` is wanted.
 - Object location accuracy depends on the detector: `range+bearing` needs
