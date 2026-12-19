@@ -1,0 +1,38 @@
+# C2 bridge, competition settings (real vehicle). See auv_c2/README.md.
+c2_bridge:
+  ros__parameters:
+    odom_topic: /odometry/filtered
+    odom_timeout_s: 1.0
+    odom_surface_z: 0.0           # EKF z at the water surface; depth = odom_surface_z - z
+    depth_topic: ''               # optional std_msgs/Float64 depth (positive down)
+    altitude_source: dvl          # dvl | range | none (irtifa)
+    dvl_topic: /waterlinked_dvl_driver/velocity_report
+    range_topic: /sonar           # auv_hardware ping_sonar_node (Ping1D)
+    gps_topic: ''                 # sensor_msgs/NavSatFix when a GNSS driver is added
+    image_topic: /camera/front
+    camera_info_topic: /camera/front/camera_info
+    camera_orientation: forward   # forward | down
+    detections_topic: /yolo/detections
+    mission_finished_topic: /mission/finished
+
+    datum_mode: start_point       # start_point | gps | fixed
+    frame_rotation_deg: 0.0       # odom -> true east/north (CCW); e.g. magnetic declination
+
+    time_limit_s: 600.0
+    surface_depth_m: 0.3
+    surface_hysteresis_m: 0.2
+    surface_debounce_s: 1.0
+    square_exit_margin_m: 0.5
+    finish_trigger: surface_in_radius   # surface_in_radius | enter_radius | external
+    finish_arm_margin_m: 1.0
+    trail_min_spacing_m: 0.2
+
+    target_classes: ['']          # '' = any class of the target detector model
+    min_confidence: 0.6
+    min_consecutive: 5
+
+    abort_setbool_services: ['/rc_output/enable']
+    abort_disarm: true
+
+    plan_file: ''                 # plan prepared before the match (YAML/JSON), optional
+    plan_store_path: ~/.ros/auv_c2_last_plan.json

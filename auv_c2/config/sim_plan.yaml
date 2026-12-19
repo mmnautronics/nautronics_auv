@@ -1,0 +1,14 @@
+# SIMULATION ONLY - demo plan for c2_sim.launch.py in the RoboSub pool world.
+# The start point is the pool origin used by auv_hardware/pixhawk_bridge2.py;
+# with datum_mode start_point the vehicle's position when the plan is loaded
+# becomes this point, and the squares sit east of it, along the course.
+start: {name: Başlangıç, lat: 40.72304, lon: 29.82703}
+finish: {name: Varış, lat: 40.7230580, lon: 29.8270300}
+finish_radius_m: 4.0
+squares:
+  - {name: Kare 1, lat: 40.7230490, lon: 29.8272670, size_m: 4.0, rotation_deg: 0.0}
+  - {name: Kare 2, lat: 40.7231300, lon: 29.8274440, size_m: 4.0, rotation_deg: 0.0}
+waypoints:
+  - {name: Kare 1, lat: 40.7230490, lon: 29.8272670}
+  - {name: Kare 2, lat: 40.7231300, lon: 29.8274440}
+  - {name: Varış, lat: 40.7230580, lon: 29.8270300}

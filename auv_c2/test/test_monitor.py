@@ -225,3 +225,12 @@ def test_turkish_suffixes():
     assert ablative('Kare 1') == "Kare 1'den"
     assert ablative('Kare 3') == "Kare 3'ten"
     assert mmss(341.9) == '05:41' and mmss(-1) == '--:--'
+
+
+def test_plan_in_a_different_frame():
+    # datum_mode fixed: positions are relative to a datum 10 m west of the start.
+    datum = LocalFrame(*F.to_geo(-10.0, 0.0))
+    mon = MissionMonitor()
+    mon.set_plan(make_plan(), 0.0, frame=datum)
+    assert mon.squares[0].geom.east == pytest.approx(K1[0] + 10.0, abs=1e-6)
+    assert mon.finish_en == pytest.approx((FIN[0] + 10.0, FIN[1]), abs=1e-6)

@@ -24,8 +24,8 @@ class Candidate:
     cy: float
     width: float           # bbox size [px]
     height: float
-    distance: float = 0.0  # range from a pose solver, 0 if unknown [m]
-    bearing: float = 0.0   # horizontal angle from the camera axis, + to the left [rad]
+    distance: float = 0.0  # depth along the camera axis from a pose solver (tvec z), <=0 unknown
+    bearing: float = 0.0   # horizontal angle of the bbox centre from the axis, + left [rad]
 
     @property
     def bbox_xywh(self) -> tuple[float, float, float, float]:
@@ -77,6 +77,10 @@ class CameraModel:
     cx: float
     cy: float
 
+    def bearing(self, u: float) -> float:
+        """Horizontal angle of pixel column u from the optical axis, + to the left."""
+        return math.atan2(self.cx - u, self.fx)
+
     @classmethod
     def from_k(cls, k) -> CameraModel | None:
         if k is None or len(k) < 9 or k[0] <= 0.0 or k[4] <= 0.0:
@@ -91,8 +95,9 @@ def estimate_object_enu(vehicle_en: tuple[float, float], heading_deg: float,
                         camera_offset_fwd_m: float = 0.0) -> tuple[float, float, str]:
     """Estimated object (east, north) and a label of the method used.
 
-    * ``range+bearing``: a pose solver gave a range; the object lies that far
-      along the camera axis rotated by the bearing (forward camera).
+    * ``range+bearing``: a pose solver gave the depth along the camera axis
+      (``DetectedObject.distance`` = tvec z); the bearing of the bbox centre
+      gives the sideways offset (forward camera).
     * ``bbox+altitude``: down-looking camera with intrinsics and a valid
       altitude: intersect the pixel ray with a flat seabed. Image top is the
       vehicle's forward direction, image right its starboard side.
@@ -102,8 +107,8 @@ def estimate_object_enu(vehicle_en: tuple[float, float], heading_deg: float,
     ve, vn = vehicle_en
     fwd0 = camera_offset_fwd_m
     if camera == 'forward' and cand.distance > 0.0 and math.isfinite(cand.distance):
-        fwd = fwd0 + cand.distance * math.cos(cand.bearing)
-        right = -cand.distance * math.sin(cand.bearing)
+        fwd = fwd0 + cand.distance
+        right = -cand.distance * math.tan(cand.bearing)
         de, dn = body_to_enu(fwd, right, heading_deg)
         return ve + de, vn + dn, 'range+bearing'
     if (camera == 'down' and model is not None and altitude_m is not None

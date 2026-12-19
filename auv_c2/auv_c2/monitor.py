@@ -140,6 +140,7 @@ class MissionMonitor:
     def __init__(self, config: MonitorConfig | None = None):
         self.cfg = config or MonitorConfig()
         self.plan: Plan | None = None
+        self.frame = None
         self.finish_en: tuple[float, float] | None = None
         self.squares: list[SquareState] = []
         self.events: list[Event] = []
@@ -187,10 +188,13 @@ class MissionMonitor:
         return ev
 
     # ------------------------------------------------------------ commands
-    def set_plan(self, plan: Plan, now: float) -> tuple[bool, str]:
+    def set_plan(self, plan: Plan, now: float, frame=None) -> tuple[bool, str]:
+        """Load a plan. ``frame`` is the local frame positions are given in
+        (default: origin at the plan's start point)."""
         if self.state == RUNNING:
             return False, 'görev sürerken plan değiştirilemez'
-        frame = plan.frame()
+        frame = frame or plan.frame()
+        self.frame = frame
         self.plan = plan
         self.squares = [SquareState(SquareGeom.from_square(s, frame)) for s in plan.squares]
         self.finish_en = frame.to_enu(plan.finish.lat, plan.finish.lon) if plan.finish else None

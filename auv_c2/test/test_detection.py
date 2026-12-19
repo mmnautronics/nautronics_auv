@@ -49,9 +49,11 @@ def test_range_bearing_forward_camera():
     c = cand(0, distance=2.0, bearing=0.0)
     e, n, how = estimate_object_enu((10.0, 5.0), 90.0, c)   # facing east
     assert how == 'range+bearing' and (e, n) == pytest.approx((12.0, 5.0))
-    c = cand(0, distance=2.0, bearing=math.radians(90))     # 90 deg to the left
-    e, n, _ = estimate_object_enu((0.0, 0.0), 0.0, c)       # facing north -> west
-    assert (e, n) == pytest.approx((-2.0, 0.0), abs=1e-9)
+    c = cand(0, distance=2.0, bearing=math.radians(45))     # 45 deg to the left
+    e, n, _ = estimate_object_enu((0.0, 0.0), 0.0, c)       # facing north
+    assert (e, n) == pytest.approx((-2.0, 2.0), abs=1e-9)
+    model = CameraModel.from_k([500.0, 0, 320.0, 0, 500.0, 240.0, 0, 0, 1])
+    assert model.bearing(320.0) == 0.0 and model.bearing(820.0) == pytest.approx(-math.pi / 4)
 
 
 def test_down_camera_projection():

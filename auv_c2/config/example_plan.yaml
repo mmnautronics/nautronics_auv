@@ -1,0 +1,14 @@
+# Example of a plan prepared before the match (spec 7.3.1 "Görev Planı").
+# Replace the coordinates with the ones the referees hand out. Load it with
+#   ros2 launch auv_c2 c2.launch.py plan_file:=/path/to/plan.yaml
+# or import it in the C2 Map panel (plan editor -> JSON).
+start: {name: Başlangıç, lat: 40.7230400, lon: 29.8270300}
+finish: {name: Varış, lat: 40.7230500, lon: 29.8270500}   # entered by the referee
+finish_radius_m: 4.0
+squares:
+  - {name: Kare 1, lat: 40.7231300, lon: 29.8271500, size_m: 4.0, rotation_deg: 0.0}
+  - {name: Kare 2, lat: 40.7232200, lon: 29.8273000, size_m: 4.0, rotation_deg: 0.0}
+waypoints:
+  - {name: Kare 1, lat: 40.7231300, lon: 29.8271500}
+  - {name: Kare 2, lat: 40.7232200, lon: 29.8273000}
+  - {name: Varış, lat: 40.7230500, lon: 29.8270500}
