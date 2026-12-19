@@ -53,14 +53,21 @@ kendini false yapar.
 ## Dosyalar
 
 ```
-auv_bt/gate_mission/
-  gate_plan.py          kapı pozu → ön nokta, geçiş noktası, çıkış (ROS'suz)
-  context.py            ortak ROS arayüzleri: odom, araç durumu, kapı, FollowPath client
+auv_bt/mission_common/            kapı ve slalom görevlerinin ortak parçaları
+  geometry.py           Pose, wrap, yaw_of
+  context.py            odom, araç durumu, FollowPath client (MissionContext)
+  runner.py             BT tick döngüsü, parametre yükleme, main (run_mission)
   behaviours/
     lifecycle.py        lifecycle node'u active / inactive'e getir
     vehicle.py          mod + arm, SetBool servisleri
     motion.py           odom bekle, FollowPath ile git, bekle, iptal
-    gate.py             kapı arama, kilit, geçiş planı
+    search.py           yerinde adım adım dönerek arama (SearchTurn)
+    parameters.py       başka bir node'un double parametresini ayarla (SetRemoteDouble)
+auv_bt/gate_mission/
+  gate_plan.py          kapı pozu → ön nokta, geçiş noktası, çıkış (ROS'suz)
+  context.py            GateContext: /gate/pose, kilit ölçütü
+  behaviours/
+    gate.py             kapı arama (SearchTurn), kilit, geçiş planı
   gate_mission_bt.py    ağaç + main
 auv_bt/config/gate_mission.yaml
 auv_planning/config/path_follower.yaml

@@ -1,19 +1,9 @@
 import math
 from dataclasses import dataclass
 
+from mission_common.geometry import Pose
+
 SIDE_SIGN = {'survey': -1.0, 'left': -1.0, 'center': 0.0, 'sar': 1.0, 'right': 1.0}
-
-
-def wrap(angle):
-    return math.atan2(math.sin(angle), math.cos(angle))
-
-
-@dataclass
-class Pose:
-    x: float
-    y: float
-    z: float
-    yaw: float
 
 
 @dataclass

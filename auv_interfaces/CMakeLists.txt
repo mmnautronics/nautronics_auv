@@ -10,6 +10,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 
 # --- LIST OF MESSAGES AND SERVICES ---
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -29,8 +30,11 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PositionYawTarget.msg"
   "msg/AxisDemand.msg"
   "msg/MotionReference.msg"
+  "msg/SlalomPipe.msg"
+  "msg/SlalomLayer.msg"
+  "msg/SlalomLayers.msg"
 
-  DEPENDENCIES std_msgs geometry_msgs
+  DEPENDENCIES std_msgs geometry_msgs builtin_interfaces
 )
 
 if(BUILD_TESTING)

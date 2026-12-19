@@ -5,9 +5,15 @@ from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch.conditions import IfCondition
 from launch.actions import SetEnvironmentVariable
+
+def torpedo_xy(x, y, yaw, lateral, axis):
+    if axis == 0:
+        return PythonExpression([x, ' - ', str(lateral), ' * __import__("math").sin(', yaw, ')'])
+    return PythonExpression([y, ' + ', str(lateral), ' * __import__("math").cos(', yaw, ')'])
+
 
 def generate_launch_description():
     pkg_name = 'auv_description'
@@ -55,6 +61,17 @@ def generate_launch_description():
         description='Simule basinc sensoru (auv_hardware/sim_pressure.launch.py) da baslasin'
     )
 
+    spawn_args = [
+        DeclareLaunchArgument('spawn_x', default_value='-9.0'),
+        DeclareLaunchArgument('spawn_y', default_value='5.0'),
+        DeclareLaunchArgument('spawn_z', default_value='-1.0'),
+        DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
+    ]
+    spawn_x = LaunchConfiguration('spawn_x')
+    spawn_y = LaunchConfiguration('spawn_y')
+    spawn_z = LaunchConfiguration('spawn_z')
+    spawn_yaw = LaunchConfiguration('spawn_yaw')
+
     use_rviz = LaunchConfiguration('rviz')
     use_sim_time = LaunchConfiguration('use_sim_time')
     world_file = PathJoinSubstitution([worlds_dir, LaunchConfiguration('world')])
@@ -96,7 +113,7 @@ def generate_launch_description():
     spawn_entity = Node(
         package='ros_gz_sim',
         executable='create',
-        arguments=['-topic', 'robot_description', '-name', 'prototype_vehicle', '-z', '-1.0', '-x', '-9', '-y', '5'], # Biraz aşağıda doğsun
+        arguments=['-topic', 'robot_description', '-name', 'prototype_vehicle', '-x', spawn_x, '-y', spawn_y, '-z', spawn_z, '-Y', spawn_yaw],
         output='screen'
     )
 
@@ -106,7 +123,9 @@ def generate_launch_description():
         arguments=[
             '-string', torpedo_desc_1, 
             '-name', 'torpedo_model1',
-            '-z', '-1.2', '-x', '-9', '-y', '5.1'
+            '-x', torpedo_xy(spawn_x, spawn_y, spawn_yaw, 0.1, 0),
+            '-y', torpedo_xy(spawn_x, spawn_y, spawn_yaw, 0.1, 1),
+            '-z', PythonExpression([spawn_z, ' - 0.2']), '-Y', spawn_yaw
         ],
         output='screen'
     )
@@ -117,7 +136,9 @@ def generate_launch_description():
         arguments=[
             '-string', torpedo_desc_2, 
             '-name', 'torpedo_model2',
-            '-z', '-1.2', '-x', '-9', '-y', '4.9'
+            '-x', torpedo_xy(spawn_x, spawn_y, spawn_yaw, -0.1, 0),
+            '-y', torpedo_xy(spawn_x, spawn_y, spawn_yaw, -0.1, 1),
+            '-z', PythonExpression([spawn_z, ' - 0.2']), '-Y', spawn_yaw
         ],
         output='screen'
     )
@@ -157,6 +178,7 @@ def generate_launch_description():
         world_arg,
         dvl_arg,
         pressure_arg,
+        *spawn_args,
         robot_state_publisher,
         ros_gz_bridge,
         gz_sim,

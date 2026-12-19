@@ -35,6 +35,7 @@ setup(
         'camera_info_publisher = auv_vision.camera_info_publisher:main',
         'universal_yolo_node = auv_vision.universal_yolo_node:main',
         'gate_estimation_node = auv_vision.gate_estimation_node:main',
+        'slalom_layer_detector = auv_vision.slalom_layer_detector:main',
     ],
 	},
 )

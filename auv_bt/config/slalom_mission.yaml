@@ -1,0 +1,31 @@
+slalom_mission:
+  ros__parameters:
+    vehicle_mode: ALT_HOLD
+    side: survey
+    nominal_half_gap: 0.75
+    search_depth: -1.0
+    pass_depth: -1.0
+    depth_mode: layer
+    depth_margin: 0.15
+    depth_min: -2.0
+    depth_max: -0.4
+    search_turn_step_deg: 20.0
+    search_dwell_s: 2.0
+    lock_min_hits: 10
+    scan_deg: 40.0
+    scan_dwell_s: 1.5
+    approach_dist: 2.0
+    refine_s: 3.0
+    through_margin: 0.5
+    exit_dist: 1.0
+    num_layers: 3
+    min_layers: 1
+    replan_period_s: 1.0
+    replan_shift_m: 0.15
+    replan_freeze_m: 0.8
+    layer_wait_s: 6.0
+    search_timeout_s: 180.0
+    approach_timeout_s: 120.0
+    traverse_timeout_s: 300.0
+    mission_timeout_s: 600.0
+    deactivate_perception_on_finish: true

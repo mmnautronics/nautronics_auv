@@ -7,6 +7,7 @@
   <xacro:include filename="macros/imu_macro.xacro"/>
   <!-- <xacro:include filename="macros/ping1d_macro.xacro" /> -->
   <xacro:include filename="macros/camera_macro.xacro" />
+  <xacro:include filename="macros/rgbd_camera_macro.xacro" />
   <xacro:include filename="macros/dvl_macro.xacro" />
 
   <link name="base_link">
@@ -70,6 +71,13 @@
     x="0.177035" y="0.0" z="0.0"
     r="0.0" p="0.0" yaw="0.0"
     color="Blue" />
+
+  <xacro:add_rgbd_camera
+    name="realsense"
+    parent_link="base_link"
+    topic="/sim/realsense"
+    x="0.177035" y="0.0" z="0.05"
+    r="0.0" p="0.0" yaw="0.0" />
 
     <xacro:add_camera
     name="bottom_camera"

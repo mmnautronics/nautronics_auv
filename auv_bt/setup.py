@@ -38,6 +38,8 @@ setup(
             'slalom_bt = slalom.slalom_bt:main',
             'main_behaviour_tree = pool.main_behaviour_tree:main',
             'gate_mission = gate_mission.gate_mission_bt:main',
+            'slalom_mission = slalom_mission.slalom_mission_bt:main',
+            'course_mission = course_mission.course_mission_bt:main',
 
         ],
     },
