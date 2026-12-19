@@ -22,12 +22,10 @@ env:
   # gscam2 needs GStreamer dev packages and is only used on the vehicle.
   # It is ignored (not just skipped) so packages that depend on it, like
   # auv_bringup, still build: colcon then treats it as an external package.
-  # ultralytics pulls in PyTorch (several GB), so CI does not install it.
-  # python3-pyqt6 has no Ubuntu 22.04 package; requirements.txt installs it.
+  # ultralytics, PyQt6 and realsense2_camera are not in the package.xml
+  # files on purpose (see the comments there), so they need no skip key.
   COLCON_IGNORE: gscam2
   ROSDEP_SKIP_KEYS: >-
-    python3-ultralytics-pip
-    python3-pyqt6
     libgstreamer1.0-dev
     libgstreamer-plugins-base1.0-dev
 

@@ -55,12 +55,16 @@ With the [simulation environment](docs/sim_setup.md) ready, build our workspace:
 5. **Install ROS Dependencies**
 
    Every package declares what it uses in its `package.xml`, so rosdep installs
-   the rest (including pip packages such as pymavlink and ultralytics):
+   the rest (including pip packages such as pymavlink):
    ```bash
    sudo apt update
    rosdep update
-   rosdep install --from-paths src --ignore-src -y --skip-keys python3-pyqt6
+   rosdep install --from-paths src --ignore-src -y
    ```
+
+   Not installed by rosdep on purpose; install them by hand where they are needed:
+   - **ultralytics** (YOLO nodes in `auv_vision`, pulls in PyTorch): `pip3 install ultralytics`
+   - **realsense2_camera** (vehicle launch files `system_real` / `system_startup`)
 
    For simulation, install the ROS ↔ Gazebo **Harmonic** bridge from the OSRF
    repository instead of the `ros-humble-ros-gz` packages (those are built for
