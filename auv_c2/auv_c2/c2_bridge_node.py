@@ -111,6 +111,7 @@ class C2Bridge(Node):
         self.published_events = 0
         self.last_trail_sent = (-1, None)
         self.last_trail_time = -1e9
+        self.last_republish = -1e9
 
         self._make_publishers()
         self._make_subscriptions()
@@ -166,6 +167,9 @@ class C2Bridge(Node):
             'trail_max_points': 20000,
             'trail_rate_hz': 2.0,
             'publish_rate_hz': 5.0,
+            # Latched topics are also re-sent this often: a Foxglove/Lichtblick
+            # panel opened after the bridge subscribed would otherwise miss them.
+            'republish_period_s': 3.0,
             # detection
             'target_classes': [''],
             'min_confidence': 0.6,
@@ -645,6 +649,20 @@ class C2Bridge(Node):
         self._publish_status()
         if now - self.last_trail_time >= 1.0 / max(0.1, self.p['trail_rate_hz']):
             self._publish_trail()
+        period = self.p['republish_period_s']
+        if period > 0.0 and now - self.last_republish >= period:
+            self.last_republish = now
+            self._republish_latched()
+
+    def _republish_latched(self):
+        self._publish_trail(force=True)
+        self._publish_event_log()
+        if self.plan_msg is not None:
+            self.pub_plan.publish(self.plan_msg)
+        if self.detection_msg is not None:
+            self.pub_detection.publish(self.detection_msg)
+            if self.detection_msg.image.data:
+                self.pub_detection_image.publish(self.detection_msg.image)
 
     def _publish_telemetry(self, now: float):
         msg = VehicleTelemetry()

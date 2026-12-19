@@ -366,6 +366,9 @@ class MissionMonitor:
         if sq:
             self._mark_square_surfaced(now, sq)
             text = f'{where} - yüzeye çıkış ({self.surface_count}.)'
+        elif (self.finish_armed and self.plan is not None
+              and self._finish_distance(self.position) <= self.plan.finish_radius_m):
+            text = f'Varış noktasında yüzeye çıkış ({self.surface_count}.)'
         else:
             text = f'Kare dışında yüzeye çıkış ({self.surface_count}.)'
         self._emit(now, SURFACED, text, where)

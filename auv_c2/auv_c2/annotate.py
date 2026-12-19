@@ -6,7 +6,7 @@ on the image; the UI shows the same information with proper spelling.
 
 from __future__ import annotations
 
-_ASCII = str.maketrans('çğıöşüÇĞİÖŞÜ°', 'cgiosuCGIOSU ')
+_ASCII = str.maketrans('çğıöşüÇĞİÖŞÜ', 'cgiosuCGIOSU', '°')
 
 
 def ascii_tr(text: str) -> str:

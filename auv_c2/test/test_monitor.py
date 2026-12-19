@@ -107,6 +107,7 @@ def test_full_mission(run):
     assert mon.state == m.RUNNING
     ev = sim.hold(3.0, depth=0.1)                 # surface at the finish
     assert m.FINISH_REACHED in types(ev)
+    assert any(e.text.startswith('Varış noktasında yüzeye çıkış') for e in ev)
     assert mon.state == m.FINISHED and mon.trail_frozen
     last = mon.trail[-1]
     assert (last.east, last.north) == pytest.approx(FIN, abs=1e-6)
