@@ -1,0 +1,6 @@
+# Upload a mission plan from the C2 UI. Refused while the mission is running.
+auv_interfaces/MissionPlan plan
+---
+bool success
+string message
+uint32 plan_id

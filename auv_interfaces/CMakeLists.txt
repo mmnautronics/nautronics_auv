@@ -11,6 +11,7 @@ find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(builtin_interfaces REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
 # --- LIST OF MESSAGES AND SERVICES ---
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -33,8 +34,19 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SlalomPipe.msg"
   "msg/SlalomLayer.msg"
   "msg/SlalomLayers.msg"
+  # Command & Control (K-K) software, see auv_c2
+  "msg/GeoWaypoint.msg"
+  "msg/MissionSquare.msg"
+  "msg/MissionPlan.msg"
+  "msg/MissionEvent.msg"
+  "msg/MissionEventLog.msg"
+  "msg/MissionStatus.msg"
+  "msg/VehicleTelemetry.msg"
+  "msg/GeoTrail.msg"
+  "msg/TargetDetection.msg"
+  "srv/UploadMission.srv"
 
-  DEPENDENCIES std_msgs geometry_msgs builtin_interfaces
+  DEPENDENCIES std_msgs geometry_msgs builtin_interfaces sensor_msgs
 )
 
 if(BUILD_TESTING)
