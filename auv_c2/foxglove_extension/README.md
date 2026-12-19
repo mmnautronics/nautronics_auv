@@ -19,7 +19,7 @@ The live camera is shown with the built-in Image panel on
 
 ## Build
 
-Requires Node.js 18 or newer.
+Requires Node.js 20 or newer (CI uses 22).
 
 ```bash
 npm ci

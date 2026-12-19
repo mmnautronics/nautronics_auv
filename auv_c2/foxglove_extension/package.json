@@ -18,7 +18,7 @@
     "build": "foxglove-extension build",
     "foxglove:prepublish": "foxglove-extension build --mode production",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsc -p tsconfig.test.json && node --test \"build-test/test/*.test.js\"",
+    "test": "tsc -p tsconfig.test.json && node --test build-test/test/*.test.js",
     "local-install": "foxglove-extension install",
     "package": "foxglove-extension package"
   },
