@@ -70,6 +70,24 @@ class PID:
         return clamp(u, -out_limit, out_limit)
 
 
+class Deadband:
+
+    def __init__(self):
+        self.inside = False
+
+    def reset(self):
+        self.inside = False
+
+    def step(self, error, width):
+        if width <= 0.0:
+            self.inside = False
+        elif self.inside and abs(error) > 2.0 * width:
+            self.inside = False
+        elif not self.inside and abs(error) < width:
+            self.inside = True
+        return self.inside
+
+
 class WaypointFollower(Node):
 
     def __init__(self, node_name='waypoint_follower'):
@@ -111,6 +129,8 @@ class WaypointFollower(Node):
         self.declare_parameter('max_z', 0.3)
         self.declare_parameter('max_yaw', 0.2)
         self.declare_parameter('i_limit', 2.0)          # integral siniri [hata*s]
+        self.declare_parameter('depth_deadband', 0.03)
+        self.declare_parameter('yaw_deadband_deg', 1.0)
 
         odom_topic = self.p('odom_topic')
         cmd_topic = self.p('cmd_topic')
@@ -129,6 +149,8 @@ class WaypointFollower(Node):
         self.pid_left = PID()
         self.pid_z = PID()
         self.pid_yaw = PID()
+        self.band_z = Deadband()
+        self.band_yaw = Deadband()
 
         self.output = self.p('output')
         if self.output not in ('axis_demand', 'cmd_vel'):
@@ -184,6 +206,8 @@ class WaypointFollower(Node):
     def reset_pids(self):
         for pid in (self.pid_fwd, self.pid_left, self.pid_z, self.pid_yaw):
             pid.reset()
+        self.band_z.reset()
+        self.band_yaw.reset()
         self.reached = False
 
     # ------------------------------------------------- alt siniflar degistirir
@@ -268,12 +292,20 @@ class WaypointFollower(Node):
             e_fwd, vx, dt, self.p('kp_xy'), self.p('ki_xy'), self.p('kd_xy'), i_lim, max_xy)
         sway = self.pid_left.step(
             e_left, vy, dt, self.p('kp_xy'), self.p('ki_xy'), self.p('kd_xy'), i_lim, max_xy)
-        heave = self.pid_z.step(
-            e_z, vz, dt, self.p('kp_z'), self.p('ki_z'), self.p('kd_z'), i_lim,
-            float(self.p('max_z')))
-        yaw_eff = self.pid_yaw.step(
-            e_yaw, wz, dt, self.p('kp_yaw'), self.p('ki_yaw'), self.p('kd_yaw'), i_lim,
-            float(self.p('max_yaw')))
+        if self.band_z.step(e_z, float(self.p('depth_deadband'))):
+            self.pid_z.reset()
+            heave = 0.0
+        else:
+            heave = self.pid_z.step(
+                e_z, vz, dt, self.p('kp_z'), self.p('ki_z'), self.p('kd_z'), i_lim,
+                float(self.p('max_z')))
+        if self.band_yaw.step(e_yaw, math.radians(float(self.p('yaw_deadband_deg')))):
+            self.pid_yaw.reset()
+            yaw_eff = 0.0
+        else:
+            yaw_eff = self.pid_yaw.step(
+                e_yaw, wz, dt, self.p('kp_yaw'), self.p('ki_yaw'), self.p('kd_yaw'), i_lim,
+                float(self.p('max_yaw')))
 
         self.publish_cmd(surge, sway, heave, yaw_eff)
 

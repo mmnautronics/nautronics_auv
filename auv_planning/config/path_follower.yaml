@@ -25,3 +25,5 @@ path_follower:
     max_z: 0.3
     max_yaw: 0.3
     i_limit: 2.0
+    depth_deadband: 0.03
+    yaw_deadband_deg: 1.0
