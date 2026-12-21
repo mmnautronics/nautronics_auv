@@ -13,7 +13,7 @@
       <visual name="surface">
         <pose>0 0 -0.001 0 0 0</pose>
         <cast_shadows>false</cast_shadows>
-        <transparency>0.55</transparency>
+        <transparency>0.2</transparency>
         <geometry>
           <box><size>25 50 0.002</size></box>
         </geometry>

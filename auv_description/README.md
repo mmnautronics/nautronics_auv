@@ -40,8 +40,19 @@ spawned into.
   (otherwise use `thruster_model:=gz`).
 - **`scripts/urdf_to_sdf.py`**: xacro → SDF for spawning (keeps
   `<fluid_added_mass>` in the inertial block and sets collision bitmasks).
-- **`models/water_surface*/`**: visual-only translucent water surface
+- **`models/water_surface*/`**: visual-only water surface, bright from below
   (the physics surface is the Buoyancy system's graded density at z = 0).
+- **`models/water_haze/`**: underwater haze for the pool. Gazebo Harmonic's
+  ogre2 renderer ignores `<fog>`, so the water volume is filled with faint,
+  soft, motionless particles: the further you look, the more of them lie in
+  between, so distant objects fade into blue-green as in a real pool. The
+  pool worlds also tint the sunlight and ambient light blue-green and have no
+  sky. The vehicle's cameras see all of this too (depth cameras and lidars do
+  not: `scatter_ratio` 0). To change how clear the water is, change the alpha
+  of `materials/textures/haze_puff.png`. The particle colour must be baked
+  into that texture, because ogre2 ignores the colour settings.
+  The emitter's `<size>` is `50 1.75 25` for a 25 × 50 × 1.75 m box: Ogre
+  maps the SDF axes x → world y, y → world z and z → world x.
 - **`models/`**: course/prop models spawned into the worlds (`pool`,
   `teknofest_pipe`, `robosub_*`, `bluerov2_heavy`, `sand_heightmap`, ...).
   Each is a standalone `model.sdf` + `model.config`, includable with

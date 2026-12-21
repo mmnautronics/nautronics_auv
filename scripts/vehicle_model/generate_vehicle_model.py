@@ -79,7 +79,7 @@ DVL_POS = np.array([0.0, 0.0, -0.111])
 
 # name: (density kg/m3, metallic, roughness, alpha) keyed by STEP face colour.
 MATERIALS = {
-    'hull_acrylic': (1190, 0.0, 0.05, 0.28),
+    'hull_acrylic': (1190, 0.0, 0.08, 0.65),  # clear tube: visible, still see-through
     'endcap_alu': (2700, 0.7, 0.35, 1.0),
     'frame': (1410, 0.0, 0.55, 1.0),  # black frame plates, assumed POM
     'thruster': (1200, 0.0, 0.45, 1.0),
@@ -369,7 +369,7 @@ def build_visuals(shells, out_glb, budget):
         _, metal, rough, alpha = MATERIALS[mat]
         base = list(col) + [alpha]
         if mat == 'hull_acrylic':
-            base = [0.82, 0.92, 1.0, alpha]
+            base = [0.80, 0.92, 1.0, alpha]  # faint blue of thick acrylic
         m.visual = trimesh.visual.TextureVisuals(material=PBRMaterial(
             name=f'{mat}_{"".join(f"{int(c * 255):02x}" for c in col)}',
             baseColorFactor=base, metallicFactor=metal, roughnessFactor=rough,
