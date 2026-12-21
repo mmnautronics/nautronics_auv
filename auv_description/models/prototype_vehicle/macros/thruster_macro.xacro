@@ -1,36 +1,72 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:macro name="add_thruster" params="id x y z r p yaw prop_type coeff">
+  <!-- One T200. Position and axis come from the CAD (config/vehicle_2026.yaml),
+       the axis SIGN from ArduSub's vectored-6DOF convention: a positive
+       command pushes the vehicle along +axis. The joint frame is not rotated;
+       the axis is given directly in base_link, which keeps it readable.
+
+       thruster_model:
+         t200 - macros' T200Thruster system (src/T200Thruster.cc): measured
+                Blue Robotics thrust/RPM/current table at battery_voltage,
+                dead band, motor lag, inflow losses. ArduPilot sends it the
+                ESC pulse width relative to 1500 us.
+         gz   - stock gz::sim::systems::Thruster (linear, instant). Fallback
+                for machines where the T200 plugin is not built. -->
+  <xacro:macro name="add_thruster" params="id xyz axis prop_type thruster_model voltage">
     <link name="thruster${id}">
-      <visual>
-        <origin xyz="0 0 0" rpy="-1.571 0 0"/> 
-        <geometry>
-          <mesh filename="package://auv_description/models/bluerov2_heavy/meshes/t200_${prop_type}_prop.dae"/>
-        </geometry>  
-      </visual>
       <inertial>
         <mass value="0.002"/>
-        <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/>
+        <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
       </inertial>
     </link>
     <joint name="thruster${id}_joint" type="continuous">
       <parent link="base_link"/>
       <child link="thruster${id}"/>
-      <origin xyz="${x} ${y} ${z}" rpy="${r} ${p} ${yaw}"/>
-      <axis xyz="0 0 -1"/>
+      <origin xyz="${xyz[0]} ${xyz[1]} ${xyz[2]}" rpy="0 0 0"/>
+      <axis xyz="${axis[0]} ${axis[1]} ${axis[2]}"/>
     </joint>
 
     <gazebo>
-      <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
-        <namespace>prototype_vehicle</namespace>
-        <joint_name>thruster${id}_joint</joint_name>
-        <thrust_coefficient>${coeff}</thrust_coefficient>
-        <fluid_density>1000.0</fluid_density>
-        <propeller_diameter>0.1</propeller_diameter>
-        <velocity_control>true</velocity_control>
-      </plugin>
+      <xacro:if value="${thruster_model == 't200'}">
+        <plugin filename="t200_thruster_system" name="nautronics::T200Thruster">
+          <joint_name>thruster${id}_joint</joint_name>
+          <topic>/model/prototype_vehicle/thruster${id}/cmd_pwm</topic>
+          <state_topic_prefix>/model/prototype_vehicle/thruster${id}</state_topic_prefix>
+          <cmd_offset>1500</cmd_offset>
+          <voltage>${voltage}</voltage>
+          <voltage_topic>/model/prototype_vehicle/battery_voltage</voltage_topic>
+          <time_constant>0.1</time_constant>
+          <propeller_diameter>0.076</propeller_diameter>
+          <zero_thrust_advance_ratio>0.9</zero_thrust_advance_ratio>
+          <torque_per_thrust>0.011</torque_per_thrust>
+          <spin_direction>${1 if prop_type == 'ccw' else -1}</spin_direction>
+          <pwm>${' '.join(str(p) for p in t200['pwm'])}</pwm>
+          <xacro:t200_curves curves="${t200['curves']}"/>
+        </plugin>
+      </xacro:if>
+      <xacro:if value="${thruster_model == 'gz'}">
+        <plugin filename="gz-sim-thruster-system" name="gz::sim::systems::Thruster">
+          <namespace>prototype_vehicle</namespace>
+          <joint_name>thruster${id}_joint</joint_name>
+          <thrust_coefficient>${0.02 if prop_type == 'ccw' else -0.02}</thrust_coefficient>
+          <fluid_density>1000.0</fluid_density>
+          <propeller_diameter>0.1</propeller_diameter>
+          <velocity_control>true</velocity_control>
+        </plugin>
+      </xacro:if>
     </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="t200_curves" params="curves">
+    <xacro:if value="${len(curves) > 0}">
+      <curve voltage="${curves[0]['voltage']}">
+        <thrust>${' '.join(str(v) for v in curves[0]['thrust'])}</thrust>
+        <rpm>${' '.join(str(v) for v in curves[0]['rpm'])}</rpm>
+        <current>${' '.join(str(v) for v in curves[0]['current'])}</current>
+      </curve>
+      <xacro:t200_curves curves="${curves[1:]}"/>
+    </xacro:if>
   </xacro:macro>
 
 </robot>

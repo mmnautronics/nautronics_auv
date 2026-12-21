@@ -1,18 +1,28 @@
 import os
-from ament_index_python.packages import get_package_share_directory
+import tempfile
+
+import yaml
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
-from launch.conditions import IfCondition
-from launch.actions import SetEnvironmentVariable
 
-def torpedo_xy(x, y, yaw, lateral, axis):
+
+def body_offset(x, y, z, yaw, offset, axis):
+    """World coordinate `axis` (0 x, 1 y, 2 z) of a point `offset` (base_link
+    frame, m) on a vehicle spawned at (x, y, z, yaw)."""
+    dx, dy, dz = (str(v) for v in offset)
     if axis == 0:
-        return PythonExpression([x, ' - ', str(lateral), ' * __import__("math").sin(', yaw, ')'])
-    return PythonExpression([y, ' + ', str(lateral), ' * __import__("math").cos(', yaw, ')'])
+        return PythonExpression([x, f' + {dx} * __import__("math").cos(', yaw,
+                                 f') - {dy} * __import__("math").sin(', yaw, ')'])
+    if axis == 1:
+        return PythonExpression([y, f' + {dx} * __import__("math").sin(', yaw,
+                                 f') + {dy} * __import__("math").cos(', yaw, ')'])
+    return PythonExpression([z, f' + {dz}'])
 
 
 def generate_launch_description():
@@ -24,10 +34,31 @@ def generate_launch_description():
     bridge_config_path = os.path.join(pkg_share, 'config', 'bridge.yaml')
     rviz_config_path = os.path.join(pkg_share, 'config', 'rviz_config.rviz')
     torpedo_xacro_file = os.path.join(pkg_share, 'models', 'prototype_vehicle', 'macros', 'torpedo.xacro')
-    torpedo_desc_1 = Command(['xacro ', torpedo_xacro_file, ' torp_id:=1'])
-    torpedo_desc_2 = Command(['xacro ', torpedo_xacro_file, ' torp_id:=2'])
-    # 2. Robot Tanımı (Xacro -> URDF)
-    robot_desc_content = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
+    vehicle_yaml = os.path.join(pkg_share, 'models', 'prototype_vehicle', 'config', 'vehicle_2026.yaml')
+    with open(vehicle_yaml) as f:
+        torpedo_offsets = [d['xyz'] for d in yaml.safe_load(f)['torpedo_darts']]
+    urdf_to_sdf = os.path.join(get_package_prefix(pkg_name), 'lib', pkg_name, 'urdf_to_sdf.py')
+    sdf_dir = tempfile.gettempdir()
+
+    thruster_model = LaunchConfiguration('thruster_model')
+    battery_voltage = LaunchConfiguration('battery_voltage')
+    xacro_args = [' thruster_model:=', thruster_model, ' battery_voltage:=', battery_voltage]
+
+    # 2. Robot Tanımı (Xacro -> URDF), robot_state_publisher icin
+    robot_desc_content = ParameterValue(Command(['xacro ', xacro_file] + xacro_args),
+                                        value_type=str)
+    # Gazebo'ya URDF degil SDF verilir: URDF'in ifade edemedigi fluid added
+    # mass ve arac/torpido carpisma maskeleri scripts/urdf_to_sdf.py'de eklenir.
+    # Torpidolar 0x2, arac 0x1: birbirine carpmazlar, ikisi de dunyaya carpar.
+    vehicle_sdf = Command([urdf_to_sdf, ' ', xacro_file, ' ',
+                           os.path.join(sdf_dir, f'prototype_vehicle_{os.getpid()}.sdf'),
+                           ' --collide-bitmask 0x1'] + xacro_args)
+    torpedo_sdf = [
+        Command([urdf_to_sdf, ' ', torpedo_xacro_file, ' ',
+                 os.path.join(sdf_dir, f'torpedo_{i}_{os.getpid()}.sdf'),
+                 f' --collide-bitmask 0x2 torp_id:={i}'])
+        for i in (1, 2)
+    ]
 
 
     rviz_arg = DeclareLaunchArgument(
@@ -59,6 +90,26 @@ def generate_launch_description():
         'pressure',
         default_value='true',
         description='Simule basinc sensoru (auv_hardware/sim_pressure.launch.py) da baslasin'
+    )
+
+    gui_arg = DeclareLaunchArgument(
+        'gui',
+        default_value='true',
+        description='false: Gazebo yalnizca sunucu olarak (pencere acilmaz) calisir'
+    )
+
+    thruster_model_arg = DeclareLaunchArgument(
+        'thruster_model',
+        default_value='t200',
+        description=('t200: olculmus T200 itki tablosu (olu bolge, asimetri, motor '
+                     'gecikmesi); gz: eski dogrusal gz Thruster (T200 plugin derlenmediyse)')
+    )
+
+    battery_voltage_arg = DeclareLaunchArgument(
+        'battery_voltage',
+        default_value='16.0',
+        description=('T200 besleme gerilimi (V), 10-20. Calisirken degistirmek icin '
+                     'gz topic /model/prototype_vehicle/battery_voltage (gz.msgs.Double)')
     )
 
     spawn_args = [
@@ -106,14 +157,18 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
         ),
-        launch_arguments={'gz_args': ['-r -v 4 ', world_file]}.items(),
+        launch_arguments={'gz_args': [
+            PythonExpression(["'-r -v 4 ' if '", LaunchConfiguration('gui'),
+                              "'.lower() == 'true' else '-s -r -v 4 '"]),
+            world_file]}.items(),
     )
 
     # 6. Spawn (Robotu Yarat)
     spawn_entity = Node(
         package='ros_gz_sim',
         executable='create',
-        arguments=['-topic', 'robot_description', '-name', 'prototype_vehicle', '-x', spawn_x, '-y', spawn_y, '-z', spawn_z, '-Y', spawn_yaw],
+        arguments=['-file', vehicle_sdf, '-name', 'prototype_vehicle',
+                   '-x', spawn_x, '-y', spawn_y, '-z', spawn_z, '-Y', spawn_yaw],
         output='screen'
     )
 
@@ -121,11 +176,12 @@ def generate_launch_description():
         package='ros_gz_sim',
         executable='create',
         arguments=[
-            '-string', torpedo_desc_1, 
+            '-file', torpedo_sdf[0],
             '-name', 'torpedo_model1',
-            '-x', torpedo_xy(spawn_x, spawn_y, spawn_yaw, 0.1, 0),
-            '-y', torpedo_xy(spawn_x, spawn_y, spawn_yaw, 0.1, 1),
-            '-z', PythonExpression([spawn_z, ' - 0.2']), '-Y', spawn_yaw
+            '-x', body_offset(spawn_x, spawn_y, spawn_z, spawn_yaw, torpedo_offsets[0], 0),
+            '-y', body_offset(spawn_x, spawn_y, spawn_z, spawn_yaw, torpedo_offsets[0], 1),
+            '-z', body_offset(spawn_x, spawn_y, spawn_z, spawn_yaw, torpedo_offsets[0], 2),
+            '-Y', spawn_yaw
         ],
         output='screen'
     )
@@ -134,11 +190,12 @@ def generate_launch_description():
         package='ros_gz_sim',
         executable='create',
         arguments=[
-            '-string', torpedo_desc_2, 
+            '-file', torpedo_sdf[1],
             '-name', 'torpedo_model2',
-            '-x', torpedo_xy(spawn_x, spawn_y, spawn_yaw, -0.1, 0),
-            '-y', torpedo_xy(spawn_x, spawn_y, spawn_yaw, -0.1, 1),
-            '-z', PythonExpression([spawn_z, ' - 0.2']), '-Y', spawn_yaw
+            '-x', body_offset(spawn_x, spawn_y, spawn_z, spawn_yaw, torpedo_offsets[1], 0),
+            '-y', body_offset(spawn_x, spawn_y, spawn_z, spawn_yaw, torpedo_offsets[1], 1),
+            '-z', body_offset(spawn_x, spawn_y, spawn_z, spawn_yaw, torpedo_offsets[1], 2),
+            '-Y', spawn_yaw
         ],
         output='screen'
     )
@@ -178,6 +235,9 @@ def generate_launch_description():
         world_arg,
         dvl_arg,
         pressure_arg,
+        gui_arg,
+        thruster_model_arg,
+        battery_voltage_arg,
         *spawn_args,
         robot_state_publisher,
         ros_gz_bridge,
