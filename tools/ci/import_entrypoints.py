@@ -25,6 +25,7 @@ from check_ros_entrypoints import build_type, console_scripts  # noqa: E402
 # Keep this list short: every entry is a dependency CI does not exercise.
 OPTIONAL = {
     'ultralytics',  # rosdep key skipped in CI: pulls in PyTorch (several GB)
+    'torch',        # PyTorch itself, imported directly by universal_yolo_node
     'gz',           # Gazebo Harmonic python bindings, simulation only
 }
 

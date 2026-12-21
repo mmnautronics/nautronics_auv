@@ -18,9 +18,9 @@
   <!-- gazebo.launch.py includes auv_hardware's sim_dvl.launch.py -->
   <exec_depend>auv_hardware</exec_depend>
   <!-- ros_gz_sim / ros_gz_bridge are needed too, but on Humble rosdep would
-       install the Gazebo Fortress build. This project uses Gazebo Harmonic, so
-       install ros-humble-ros-gzharmonic from packages.osrfoundation.org instead
-       (see README). -->
+       install the Gazebo Fortress binaries. This project uses Gazebo Harmonic,
+       so ros_gz is built from source against it in its own workspace
+       (docs/sim_setup.md, step 5). -->
   <!-- <exec_depend>ros_gz_sim</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend> -->
 
