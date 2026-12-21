@@ -66,12 +66,10 @@ With the [simulation environment](docs/sim_setup.md) ready, build our workspace:
    - **ultralytics** (YOLO nodes in `auv_vision`, pulls in PyTorch): `pip3 install ultralytics`
    - **realsense2_camera** (vehicle launch files `system_real` / `system_startup`)
 
-   For simulation, install the ROS ↔ Gazebo **Harmonic** bridge from the OSRF
-   repository instead of the `ros-humble-ros-gz` packages (those are built for
-   Gazebo Fortress):
-   ```bash
-   sudo apt install ros-humble-ros-gzharmonic
-   ```
+   For simulation, ros_gz (the ROS ↔ Gazebo **Harmonic** bridge) is built from
+   source in its own `ros_gz_ws` workspace; see
+   [step 5 of the setup guide](docs/sim_setup.md#5-ros_gz-from-source-against-harmonic).
+   Do not install `ros-humble-ros-gz*` or `ros-humble-ros-gzharmonic`.
 
 6. **Build the Workspace**
    ```bash
