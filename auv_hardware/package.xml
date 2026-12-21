@@ -19,6 +19,7 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
   <exec_depend>marine_acoustic_msgs</exec_depend>
   <exec_depend>auv_interfaces</exec_depend>
   <exec_depend>python3-pymavlink-pip</exec_depend>
@@ -28,8 +29,9 @@
 
   <!-- used by the launch files -->
   <exec_depend>ros2launch</exec_depend>
-  <exec_depend>realsense2_camera</exec_depend>
-  <exec_depend>realsense2_description</exec_depend>
+  <!-- realsense2_camera / realsense2_description are used by the launch
+       files but left out on purpose: rosdep must not install them (the
+       vehicle uses its own RealSense build). -->
   <exec_depend>image_transport_plugins</exec_depend>
   <exec_depend>bno055</exec_depend>
   <exec_depend>waterlinked_dvl_driver</exec_depend>

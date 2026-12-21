@@ -1,0 +1,9 @@
+int32 index
+auv_interfaces/SlalomPipe red
+bool has_left
+auv_interfaces/SlalomPipe white_left
+bool has_right
+auv_interfaces/SlalomPipe white_right
+float64 normal_yaw
+float32 center_z
+bool depth_known

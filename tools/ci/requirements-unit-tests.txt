@@ -1,3 +1,8 @@
 # Dependencies of the pure-logic unit tests (CI job "Unit tests (no ROS)").
-pytest>=7
-numpy>=1.21,<3
+# Upper bounds keep a new major release from breaking CI overnight;
+# Dependabot proposes the bumps.
+pytest>=7,<9
+pytest-cov>=5,<7
+coverage>=7.2,<8
+numpy>=1.21,<2
+opencv-python-headless>=4.8,<5

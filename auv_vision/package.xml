@@ -11,6 +11,10 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>message_filters</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>auv_interfaces</exec_depend>
 
@@ -18,7 +22,9 @@
   <exec_depend>python3-scipy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
-  <exec_depend>python3-ultralytics-pip</exec_depend>
+  <!-- universal_yolo_node needs ultralytics (pulls in PyTorch, several GB),
+       so it is not a rosdep dependency: install it by hand where YOLO runs
+       (pip3 install ultralytics). -->
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

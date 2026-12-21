@@ -1,0 +1,10 @@
+[run]
+branch = true
+omit =
+    */test/*
+    */launch/*
+    */setup.py
+
+[report]
+skip_empty = true
+precision = 1

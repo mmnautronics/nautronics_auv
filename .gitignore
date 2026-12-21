@@ -29,3 +29,8 @@ __pycache__/
 # Dev env
 additional_drivers/
 .vscode/
+.coverage
+coverage.xml
+
+# CI reports (tools/ci/run_unit_tests.sh)
+reports/

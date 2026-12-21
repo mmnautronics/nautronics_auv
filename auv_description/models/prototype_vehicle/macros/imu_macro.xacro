@@ -1,19 +1,63 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:macro name="add_imu" params="name parent_link update_rate topic:='' x y z r p yaw">
-    
+  <!-- Parametreler:
+       frame_link      : bos degilse sensor pozundan bir URDF link'i uretir ve
+                         mesajlara gz_frame_id olarak yazar (VIO IMU icin).
+       orientation_enu : true ise yonelim dunyanin ENU cercevesine gore raporlanir.
+                         false (varsayilan) ise spawn anindaki duruşa gore (gz varsayilani).
+       add_noise       : true ise jiroskop/ivmeolcer gurultusu eklenir.
+       imu_sensor (ArduPilot) icin hicbirini vermeyin: o sensor main'deki haliyle kalmali. -->
+  <xacro:macro name="add_imu"
+               params="name parent_link update_rate topic:='' frame_link:='' orientation_enu:=false add_noise:=false gyro_stddev:=0.0087178 accel_stddev:=0.1 x y z r p yaw">
+
+    <xacro:if value="${frame_link != ''}">
+      <link name="${frame_link}"/>
+      <joint name="${frame_link}_joint" type="fixed">
+        <parent link="${parent_link}"/>
+        <child link="${frame_link}"/>
+        <origin xyz="${x} ${y} ${z}" rpy="${r} ${p} ${yaw}"/>
+      </joint>
+    </xacro:if>
+
     <gazebo reference="${parent_link}">
       <sensor name="${name}" type="imu">
         <pose>${x} ${y} ${z} ${r} ${p} ${yaw}</pose>
-        
+
+        <xacro:if value="${frame_link != ''}">
+          <!-- gz_frame_id, frame_id degil: Harmonic (gz-sensors 8) sadece bunu okur. -->
+          <gz_frame_id>${frame_link}</gz_frame_id>
+        </xacro:if>
+
         <always_on>1</always_on>
         <update_rate>${update_rate}</update_rate>
-        
+
+        <imu>
+          <xacro:if value="${orientation_enu}">
+            <!-- Bu eleman yoksa gz-sim yonelimi IMU'nun ilk yonelimine gore verir. -->
+            <orientation_reference_frame>
+              <localization>ENU</localization>
+            </orientation_reference_frame>
+          </xacro:if>
+
+          <xacro:if value="${add_noise}">
+            <angular_velocity>
+              <x><noise type="gaussian"><mean>0.0</mean><stddev>${gyro_stddev}</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.0</mean><stddev>${gyro_stddev}</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.0</mean><stddev>${gyro_stddev}</stddev></noise></z>
+            </angular_velocity>
+            <linear_acceleration>
+              <x><noise type="gaussian"><mean>0.0</mean><stddev>${accel_stddev}</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.0</mean><stddev>${accel_stddev}</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.0</mean><stddev>${accel_stddev}</stddev></noise></z>
+            </linear_acceleration>
+          </xacro:if>
+        </imu>
+
         <xacro:if value="${topic != ''}">
           <topic>${topic}</topic>
         </xacro:if>
-        
+
       </sensor>
     </gazebo>
 

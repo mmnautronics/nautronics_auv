@@ -1,3 +1,6 @@
+import os
+from glob import glob
+
 from setuptools import find_packages, setup
 
 package_name = 'auv_bt'
@@ -10,6 +13,7 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
+        (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -33,6 +37,9 @@ setup(
             'main_behaviour_tree2 = pool.main_behaviour_tree2:main',
             'slalom_bt = slalom.slalom_bt:main',
             'main_behaviour_tree = pool.main_behaviour_tree:main',
+            'gate_mission = gate_mission.gate_mission_bt:main',
+            'slalom_mission = slalom_mission.slalom_mission_bt:main',
+            'course_mission = course_mission.course_mission_bt:main',
 
         ],
     },

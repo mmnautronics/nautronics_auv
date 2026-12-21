@@ -1,0 +1,9 @@
+int32 id
+string color
+geometry_msgs/Point position
+float32 z_top
+float32 z_bottom
+bool height_known
+float32 sigma_xy
+int32 hits
+builtin_interfaces/Time last_seen

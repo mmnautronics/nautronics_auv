@@ -1,4 +1,5 @@
-# Keeps the GitHub Actions used by the workflows up to date (one grouped PR a month).
+# Keeps the GitHub Actions used by the workflows and the pinned CI test
+# dependencies up to date (one grouped PR a month per ecosystem).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,4 +8,12 @@ updates:
       interval: monthly
     groups:
       actions:
+        patterns: ['*']
+
+  - package-ecosystem: pip
+    directory: /tools/ci
+    schedule:
+      interval: monthly
+    groups:
+      ci-python:
         patterns: ['*']

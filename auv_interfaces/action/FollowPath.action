@@ -1,0 +1,20 @@
+# Goal
+geometry_msgs/Point[] waypoints
+uint8 HEADING_PATH=0
+uint8 HEADING_FIXED=1
+uint8 heading_mode
+bool use_final_yaw
+float64 final_yaw
+float64 timeout_s
+---
+# Result
+bool success
+string message
+float64 distance_to_end
+float64 yaw_error_deg
+---
+# Feedback
+int32 segment
+int32 segments
+float64 distance_to_end
+float64 yaw_error_deg

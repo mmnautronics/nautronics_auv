@@ -24,7 +24,8 @@ class ImageCollector(Node):
 
         # nautronics_auv//gate_dataset
         ws_root = os.path.abspath(__file__) # File is running from builded ros2 nodes folder
-        for i in range(7): ws_root = os.path.dirname(ws_root)
+        for _ in range(7):
+            ws_root = os.path.dirname(ws_root)
         self.output_dir = os.path.join(ws_root, OUTPUT_DIR_NAME)
         if not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir)

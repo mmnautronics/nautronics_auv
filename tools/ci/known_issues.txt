@@ -6,6 +6,9 @@
 #   object_keypoint_detector -> removed in #40 (lifecycle vision); yolo_keypoint_lifecycle replaced it
 #   pwm_router, baro_publisher -> removed in #28
 #   pixhawk_bridge -> entry point commented out in auv_hardware/setup.py; pixhawk_bridge2 is used instead
+#   yolo_keypoint_lifecycle -> replaced by universal_yolo_node (feat/gate-task). These launch files still
+#     pass the old node's parameters (model_name, ema_alpha, miss_frames_limit, ...), which
+#     universal_yolo_node does not have, so they need a real port, not just a rename.
 auv_bringup/launch/control_pipeline.launch.py: auv_hardware pixhawk_bridge
 auv_bringup/launch/system_sim.launch.py: auv_vision object_keypoint_detector
 auv_bringup/launch/vision_pipeline.launch.py: auv_vision object_keypoint_detector
@@ -16,3 +19,6 @@ auv_hardware/launch/gate_behaviour_tree.launch.py: auv_vision object_keypoint_de
 auv_hardware/launch/pool_behaviour_tree.py: auv_hardware pixhawk_bridge
 auv_hardware/launch/system_startup.launch.py: auv_hardware pixhawk_baro_reader
 auv_hardware/launch/system_startup.launch.py: auv_hardware pwm_router_node
+auv_bringup/launch/system_real.launch.py: auv_vision yolo_keypoint_lifecycle
+auv_bringup/launch/system_sequential.launch.py: auv_vision yolo_keypoint_lifecycle
+auv_bringup/launch/yolo.launch.py: auv_vision yolo_keypoint_lifecycle

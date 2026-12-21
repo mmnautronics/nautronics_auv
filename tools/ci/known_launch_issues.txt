@@ -1,0 +1,7 @@
+# Launch files that check_launch_files.py is allowed to fail on.
+# Format: <launch file>: <text the error must contain>
+#
+# realsense2_camera is deliberately not a rosdep dependency (the vehicle has
+# its own RealSense build), so CI does not have it installed.
+auv_bringup/launch/system_real.launch.py: package 'realsense2_camera' not found
+auv_hardware/launch/system_startup.launch.py: package 'realsense2_camera' not found

@@ -1,0 +1,33 @@
+slalom_layer_detector:
+  ros__parameters:
+    detections_topic: /slalom/detections
+    depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+    camera_info_topic: /camera/camera/color/camera_info
+    layers_topic: /slalom/layers
+    odom_frame: odom
+    base_frame: base_link
+    use_depth: true
+    red_class: red_pipe
+    white_class: white_pipe
+    min_conf: 0.4
+    min_box_height_px: 10
+    depth_band_frac: 0.34
+    sync_queue: 15
+    sync_slop_s: 0.05
+    depth_scale: 0.001
+    pipe_length: 0.9
+    length_ratio_min: 0.5
+    length_ratio_max: 1.5
+    min_range: 0.3
+    max_range: 8.0
+    fusion_rel_tol: 0.35
+    min_z: -3.0
+    max_z: 0.2
+    track_assoc_radius: 0.6
+    track_min_hits: 5
+    track_merge_radius: 0.25
+    layer_along_tol: 0.7
+    layer_min_white_offset: 0.4
+    layer_max_white_offset: 2.5
+    layer_max_gap: 4.0
+    course_alpha: 0.2

@@ -95,7 +95,7 @@ def bag_to_mp4(bag_path: str, topic: str | None, output: str, fps: float):
         count   = 0
         skipped = 0
 
-        for conn, timestamp, rawdata in reader.messages(connections=conns):
+        for conn, _timestamp, rawdata in reader.messages(connections=conns):
             try:
                 msg   = typestore.deserialize_cdr(rawdata, conn.msgtype)
                 frame = compressed_msg_to_array(msg)
