@@ -12,10 +12,10 @@
       <servo_max>1900</servo_max>
       <type>COMMAND</type>
       <!-- cmd = multiplier * ((pwm - servo_min) / (servo_max - servo_min) + offset)
-           t200: multiplier 800, offset -0.5  ->  cmd = pwm - 1500 (us), which
-                 T200Thruster turns into thrust from the measured table.
+           w30/t200: multiplier 800, offset -0.5  ->  cmd = pwm - 1500 (us),
+                 which TableThruster turns into thrust from the measured table.
            gz:   multiplier 100, offset -0.5  ->  +-50 N, linear. -->
-      <xacro:if value="${thruster_model == 't200'}">
+      <xacro:if value="${thruster_model != 'gz'}">
         <cmd_topic>/model/prototype_vehicle/thruster${n}/cmd_pwm</cmd_topic>
         <offset>-0.5</offset>
         <multiplier>800</multiplier>

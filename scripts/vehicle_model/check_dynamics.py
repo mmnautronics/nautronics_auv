@@ -2,13 +2,13 @@
 """Headless sanity check of the simulated vehicle's dynamics.
 
 Runs gz-sim (no GUI, no rendering, no ArduPilot) with the vehicle exactly as
-launch/gazebo.launch.py spawns it, drives the T200s directly and prints what a
+launch/gazebo.launch.py spawns it, drives the thrusters directly and prints what a
 pool test would measure: does it sit level, how fast does it rise, how fast
 does it go flat out, how quickly does it respond, does it float at the
 surface. Run it after regenerating the model:
 
     source ~/nautronics_ws/install/setup.bash
-    python3 scripts/vehicle_model/check_dynamics.py [--thruster-model gz] [--voltage 14.8]
+    python3 scripts/vehicle_model/check_dynamics.py [--thruster-model t200|gz] [--voltage 24]
 
 Needs python3-gz-sim8 and python3-gz-transport13 (both come with Harmonic).
 """
@@ -21,6 +21,9 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import numpy as np
+import yaml
 
 import gz.math7  # noqa: F401  (registers Pose3d etc. with the bindings)
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
@@ -50,6 +53,26 @@ WORLD = """<?xml version="1.0"?>
   </world>
 </sdf>
 """
+
+
+def pulse_for_thrust(thruster_model, voltage, newtons):
+    """Smallest forward pulse whose table thrust reaches `newtons` (1600 for gz)."""
+    if thruster_model == 'gz':
+        return 1600
+    path = os.path.join(get_package_share_directory('auv_description'), 'models',
+                        'prototype_vehicle', 'config', f'{thruster_model}_performance.yaml')
+    with open(path) as f:
+        tab = yaml.safe_load(f)
+    curves = tab['curves']
+    volts = [c['voltage'] for c in curves]
+    i = int(np.clip(np.searchsorted(volts, voltage) - 1, 0, len(curves) - 2))
+    lo, hi = curves[i], curves[i + 1]
+    t = float(np.clip((voltage - lo['voltage']) / (hi['voltage'] - lo['voltage']), 0, 1))
+    thrust = (1 - t) * np.array(lo['thrust']) + t * np.array(hi['thrust'])
+    for p in range(1500, 2001):
+        if np.interp(p, tab['pwm'], thrust) >= newtons:
+            return p
+    return 1900
 
 
 def vehicle_model_xml(thruster_model, voltage):
@@ -86,7 +109,7 @@ class Sim:
         self.node = Node()
         self.pubs = {}
         for i in range(1, 9):
-            topic = (f'/model/prototype_vehicle/thruster{i}/cmd_pwm' if thruster_model == 't200'
+            topic = (f'/model/prototype_vehicle/thruster{i}/cmd_pwm' if thruster_model != 'gz'
                      else f'/model/prototype_vehicle/joint/thruster{i}_joint/cmd_thrust')
             self.pubs[i] = self.node.advertise(topic, Double)
         time.sleep(0.5)
@@ -109,7 +132,7 @@ class Sim:
         for i in range(1, 9):
             p = pwm.get(i, 1500)
             msg = Double()
-            msg.data = (p - 1500) if self.thruster_model == 't200' else (p - 1500) / 800 * 100
+            msg.data = (p - 1500) if self.thruster_model != 'gz' else (p - 1500) / 800 * 100
             self.pubs[i].publish(msg)
         time.sleep(0.05)
 
@@ -133,8 +156,8 @@ class Sim:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--thruster-model', default='t200', choices=['t200', 'gz'])
-    ap.add_argument('--voltage', type=float, default=16.0)
+    ap.add_argument('--thruster-model', default='w30', choices=['w30', 't200', 'gz'])
+    ap.add_argument('--voltage', type=float, default=22.2)
     args = ap.parse_args()
     set_verbosity(1)
     sim = Sim(args.thruster_model, args.voltage)
@@ -165,25 +188,35 @@ def main():
 
     print('3. Full forward surge at 1 m depth')
     # Dive first, then surge; positive on 5-8 pushes down.
-    sim.command({5: 1600, 6: 1600, 7: 1600, 8: 1600})
-    sim.run(8)
+    # 5 N per vertical thruster whatever the model and voltage: with the
+    # vertical thrusters' centroid behind the centre of mass, a hard open-loop
+    # dive pitches the nose up (ArduSub's attitude loop handles that on the
+    # real vehicle; this check is open loop).
+    dive = pulse_for_thrust(args.thruster_model, args.voltage, 5.0)
+    sim.command({5: dive, 6: dive, 7: dive, 8: dive})
+    sim.run(10)
+    print(f'     dived at {dive} us: z = {sim.state["pos"].z():.2f} m, '
+          f'pitch {sim.euler_deg()[1]:.1f} deg')
     samples, att = [], []
     yaw0 = sim.euler_deg()[2]
 
     def rec(_):
         samples.append(sim.body_v()[0])
-        att.append(sim.euler_deg())
+        att.append(sim.euler_deg() + [sim.state['pos'].z()])
 
-    sim.command({1: 1100, 2: 1100, 3: 1900, 4: 1900, 5: 1560, 6: 1560, 7: 1560, 8: 1560})
+    # Verticals at neutral: the vehicle only rises at ~7 cm/s, and any fixed
+    # down-thrust would make it dive while surging (and pitch with it).
+    sim.command({1: 1100, 2: 1100, 3: 1900, 4: 1900})
     sim.run(12, every=0.05, cb=rec)
     vmax = samples[-1]
     t63 = next((i + 1) * 0.05 for i, v in enumerate(samples) if v > 0.63 * vmax)
-    print('     t[s]  u[m/s]  roll  pitch  yaw-change [deg]')
+    print('     t[s]  u[m/s]  roll  pitch  yaw-change [deg]  z[m]')
     for i in range(39, len(samples), 40):
         dyaw = (att[i][2] - yaw0 + 180) % 360 - 180
-        print(f'     {(i + 1) * 0.05:4.0f}  {samples[i]:6.2f} {att[i][0]:5.1f} {att[i][1]:6.1f} {dyaw:7.1f}')
+        print(f'     {(i + 1) * 0.05:4.0f}  {samples[i]:6.2f} {att[i][0]:5.1f} {att[i][1]:6.1f} {dyaw:7.1f}'
+              f'           {att[i][3]:5.2f}')
     print(f'     top speed {vmax:.2f} m/s ({vmax * 1.944:.1f} kn), 63% of it after {t63:.2f} s')
-    check(0.8 < vmax < 2.5, 'top speed in the T200 open-frame range (1-2 m/s)')
+    check(0.8 < vmax < 2.5, 'top speed in the open-frame ROV range (0.8-2.5 m/s)')
     worst = max(abs((a[2] - yaw0 + 180) % 360 - 180) for a in att)
     check(worst < 20, f'holds its heading open loop at full speed (max yaw change {worst:.1f} deg)')
 
@@ -214,6 +247,8 @@ def main():
         return math.hypot(p1.x() - x0, p1.y() - y0)
     d_neutral, d_band = drift(1500), drift(1510)
     print(f'     moved {d_band:.3f} m at 1510 us vs {d_neutral:.3f} m at 1500 us')
+    # Only the T200 table has measured points inside the dead band; the W30
+    # charts jump from 1500 to 1350/1650 us, so its dead band is unknown.
     if args.thruster_model == 't200':
         check(abs(d_band - d_neutral) < 0.02, 'no thrust inside the ESC dead band')
     d_out = drift(1600)

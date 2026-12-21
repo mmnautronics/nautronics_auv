@@ -223,16 +223,16 @@ ros2 launch ros_gz_sim gz_sim.launch.py gz_args:=shapes.sdf           # Gazebo H
 
 ## 6. Vehicle thruster plugin
 
-`auv_description` builds a gz-sim plugin for the T200 thrusters
-(`T200Thruster`). It needs `libgz-sim8-dev`, which step 4 installed. If CMake
-warns `gz-sim8 development files not found: skipping t200_thruster_system`,
+`auv_description` builds a gz-sim plugin for the vehicle's thrusters
+(`TableThruster`, driven by the CubeMars W30's measured table). It needs `libgz-sim8-dev`, which step 4 installed. If CMake
+warns `gz-sim8 development files not found: skipping table_thruster_system`,
 install it and rebuild `auv_description`. Until then, launch with `thruster_model:=gz` to
 use Gazebo's own linear thruster instead.
 
 **Check** (after building and sourcing the workspace):
 
 ```bash
-ls $(ros2 pkg prefix auv_description)/lib/libt200_thruster_system.so
+ls $(ros2 pkg prefix auv_description)/lib/libtable_thruster_system.so
 ros2 launch auv_description gazebo.launch.py gui:=false   # the log shows no "Failed to load system plugin"
 ```
 

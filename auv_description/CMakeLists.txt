@@ -12,22 +12,22 @@ find_package(ament_cmake REQUIRED)
 # find_package(<dependency> REQUIRED)
 ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/${PROJECT_NAME}.dsv.in")
 
-# T200 thruster model (src/T200Thruster.cc), a gz-sim system loaded by the
-# vehicle's xacro. Optional: machines without the Gazebo Harmonic development
+# Table-driven thruster model (src/TableThruster.cc: CubeMars W30, T200), a
+# gz-sim system loaded by the vehicle's xacro. Optional: machines without the Gazebo Harmonic development
 # packages (CI, the Jetson) still build the package, and the xacro falls back
 # to the stock gz Thruster with thruster_model:=gz.
 find_package(gz-sim8 QUIET)
 find_package(gz-plugin2 QUIET COMPONENTS register)
 if(gz-sim8_FOUND AND gz-plugin2_FOUND)
-  add_library(t200_thruster_system SHARED src/T200Thruster.cc)
-  set_property(TARGET t200_thruster_system PROPERTY CXX_STANDARD 17)
-  target_link_libraries(t200_thruster_system
+  add_library(table_thruster_system SHARED src/TableThruster.cc)
+  set_property(TARGET table_thruster_system PROPERTY CXX_STANDARD 17)
+  target_link_libraries(table_thruster_system
     gz-sim8::gz-sim8
     gz-plugin2::register
   )
-  install(TARGETS t200_thruster_system LIBRARY DESTINATION lib)
+  install(TARGETS table_thruster_system LIBRARY DESTINATION lib)
 else()
-  message(WARNING "gz-sim8 development files not found: skipping t200_thruster_system "
+  message(WARNING "gz-sim8 development files not found: skipping table_thruster_system "
                   "(launch the sim with thruster_model:=gz)")
 endif()
 

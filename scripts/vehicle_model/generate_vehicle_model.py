@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 MODEL_DIR = REPO / 'auv_description' / 'models' / 'prototype_vehicle'
@@ -59,8 +60,13 @@ TORPEDO_DART_SHELLS = (214, 205)  # white finned darts; fired, so separate model
 # ballast) is placed so the centre of mass lies straight under the centre of
 # buoyancy - which is what trimming a real vehicle with weights achieves.
 NET_BUOYANCY_KG = 0.20
-T200_MASS = 0.344  # kg in air, Blue Robotics spec (with 1 m cable)
-T200_DISPLACEMENT = 0.188e-3  # m3: 344 g in air, 156 g in water
+# The vehicle's thrusters (CubeMars W30): mass in air and displaced volume
+# from the thruster block of their table (w30_table.py: 420 g in air, 200 g in
+# water). The CAD's thruster shells are the W30's outline (100 x 107 mm).
+THRUSTER_TABLE = 'w30_performance.yaml'
+_THR = yaml.safe_load((MODEL_DIR / 'config' / THRUSTER_TABLE).read_text())['thruster']
+THRUSTER_MASS = float(_THR['mass'])
+THRUSTER_DISPLACEMENT = float(_THR['displacement'])
 # Unseen internal mass (electronics + batteries) sits low in the hull.
 INTERNAL_Z = -0.025
 INTERNAL_RADIUS = 0.060
@@ -121,9 +127,9 @@ HULL_TRANSVERSE_K = 0.80
 DNV_PLATE = [(1.0, 0.579), (1.25, 0.642), (1.5, 0.690), (2.0, 0.757), (2.5, 0.801),
              (3.0, 0.830), (4.0, 0.871), (5.0, 0.895), (8.0, 0.934), (10.0, 0.950),
              (1e9, 1.0)]
-# T200 duct: water inside and around the duct moves with it.
-T200_ADDED_AXIAL = 0.30
-T200_ADDED_RADIAL = 0.15
+# Thruster nozzle: water inside and around the duct moves with it.
+THRUSTER_ADDED_AXIAL = 0.30
+THRUSTER_ADDED_RADIAL = 0.15
 
 # Thin parts (side plates) act as low aspect-ratio wings when the vehicle
 # moves with sideslip or turns: lift slope from Helmbold's formula. A part
@@ -467,12 +473,12 @@ def physics(shells, r_hull):
         if abs(axis[2]) > 0.9:  # vertical: the duct as an unrotated disc
             r = 0.05
             prims.append(dict(name=name, type='cylinder', radius=r,
-                              length=T200_DISPLACEMENT / (math.pi * r * r),
-                              xyz=pos.tolist(), rpy=[0.0, 0.0, 0.0], volume=T200_DISPLACEMENT))
+                              length=THRUSTER_DISPLACEMENT / (math.pi * r * r),
+                              xyz=pos.tolist(), rpy=[0.0, 0.0, 0.0], volume=THRUSTER_DISPLACEMENT))
         else:  # horizontal at 45 deg: cannot rotate (see above), use a sphere
             prims.append(dict(name=name, type='sphere',
-                              radius=(3 * T200_DISPLACEMENT / (4 * math.pi)) ** (1 / 3),
-                              xyz=pos.tolist(), rpy=[0.0, 0.0, 0.0], volume=T200_DISPLACEMENT))
+                              radius=(3 * THRUSTER_DISPLACEMENT / (4 * math.pi)) ** (1 / 3),
+                              xyz=pos.tolist(), rpy=[0.0, 0.0, 0.0], volume=THRUSTER_DISPLACEMENT))
 
     small_v, small_c = 0.0, np.zeros(3)
     parts = [s for s in shells if s['role'] == 'part' and s['closed'] and s['vol'] > 0]
@@ -508,7 +514,7 @@ def physics(shells, r_hull):
         rho = MATERIALS[material_for(tuple(np.round(np.median(s['cols'], 0), 3)), s['role'])][0]
         items.append((rho * s['vol'], s['com'], rho * s['I1']))
     for t in thrusters:
-        items.append((T200_MASS, t['pos'], np.eye(3) * T200_MASS * 0.045**2 * 0.5))
+        items.append((THRUSTER_MASS, t['pos'], np.eye(3) * THRUSTER_MASS * 0.045**2 * 0.5))
     items.append((DVL_MASS, DVL_POS, np.eye(3) * 2e-4))
     known = sum(m for m, _, _ in items)
     m_int = mass - known
@@ -540,7 +546,7 @@ def physics(shells, r_hull):
         M6 += added_mass_at_origin(np.diag([ax, trans, trans]), np.array([xc, 0, 0]))
     for t in thrusters:
         a = t['axis']
-        A = T200_ADDED_RADIAL * np.eye(3) + (T200_ADDED_AXIAL - T200_ADDED_RADIAL) * np.outer(a, a)
+        A = THRUSTER_ADDED_RADIAL * np.eye(3) + (THRUSTER_ADDED_AXIAL - THRUSTER_ADDED_RADIAL) * np.outer(a, a)
         M6 += added_mass_at_origin(A, t['pos'])
     rng = np.random.default_rng(1)
     for s in parts:
@@ -693,7 +699,6 @@ def r6(x):
 
 
 def write_yaml(path, P, dart, dart_ext, step_name):
-    import yaml
     am = P['added_mass']
     idx = 'xyzpqr'
     fam = {idx[i] + idx[j]: round(float(am[i, j]), 6) for i in range(6) for j in range(i, 6)}

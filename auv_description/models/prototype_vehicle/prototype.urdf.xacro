@@ -12,13 +12,17 @@
        base_link: x forward, y left, z up, origin at the centre of the
        pressure hull. -->
 
-  <xacro:arg name="thruster_model" default="t200"/>
-  <xacro:arg name="battery_voltage" default="16.0"/>
+  <!-- thruster_model: w30 (CubeMars W30, the vehicle's thrusters), t200
+       (Blue Robotics T200) or gz (stock linear gz Thruster). battery_voltage:
+       supply voltage, V; 22.2 = 6S nominal (W30 table: 16-24 V). -->
+  <xacro:arg name="thruster_model" default="w30"/>
+  <xacro:arg name="battery_voltage" default="22.2"/>
 
   <xacro:property name="thruster_model" value="$(arg thruster_model)"/>
   <xacro:property name="cfg" value="$(find auv_description)/models/prototype_vehicle/config"/>
   <xacro:property name="veh" value="${xacro.load_yaml(cfg + '/vehicle_2026.yaml')}"/>
-  <xacro:property name="t200" value="${xacro.load_yaml(cfg + '/t200_performance.yaml')}"/>
+  <!-- Measured thrust table + per-thruster constants (scripts/vehicle_model). -->
+  <xacro:property name="thr" value="${xacro.load_yaml(cfg + '/' + thruster_model + '_performance.yaml') if thruster_model != 'gz' else None}"/>
 
   <xacro:include filename="macros/thruster_macro.xacro" />
   <xacro:include filename="macros/plugins.xacro" />
@@ -31,7 +35,7 @@
   <!-- Buoyancy/collision primitives. The world's Buoyancy system computes the
        displaced volume of EVERY collision of base_link and applies it at each
        one's centroid, so these are sized to the real displacement of each part
-       (hull, end caps, T200s, frame plates, brackets ...), not to its bounding
+       (hull, end caps, thrusters, frame plates, brackets ...), not to its bounding
        box. That gives the right total buoyancy, the right centre of buoyancy,
        and a vehicle that breaks the surface part by part. -->
   <xacro:macro name="collisions_from_list" params="items">
@@ -148,7 +152,7 @@
     x="0.0" y="0.0" z="-0.111"
     r="0.0" p="0.0" yaw="0.0" />
 
-  <!-- Eight T200s, numbered like ArduSub's vectored-6DOF frame. -->
+  <!-- Eight CubeMars W30s, numbered like ArduSub's vectored-6DOF frame. -->
   <xacro:macro name="thrusters_from_list" params="items id">
     <xacro:if value="${len(items) > 0}">
       <xacro:add_thruster id="${id}" xyz="${items[0]['xyz']}" axis="${items[0]['axis']}"

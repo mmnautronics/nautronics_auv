@@ -100,16 +100,19 @@ def generate_launch_description():
 
     thruster_model_arg = DeclareLaunchArgument(
         'thruster_model',
-        default_value='t200',
-        description=('t200: olculmus T200 itki tablosu (olu bolge, asimetri, motor '
-                     'gecikmesi); gz: eski dogrusal gz Thruster (T200 plugin derlenmediyse)')
+        default_value='w30',
+        choices=['w30', 't200', 'gz'],
+        description=('w30: aracin CubeMars W30 iticileri, olculmus itki/devir/akim tablosu '
+                     '(asimetri, motor gecikmesi); t200: Blue Robotics T200 tablosu; '
+                     'gz: eski dogrusal gz Thruster (TableThruster plugin derlenmediyse)')
     )
 
     battery_voltage_arg = DeclareLaunchArgument(
         'battery_voltage',
-        default_value='16.0',
-        description=('T200 besleme gerilimi (V), 10-20. Calisirken degistirmek icin '
-                     'gz topic /model/prototype_vehicle/battery_voltage (gz.msgs.Double)')
+        default_value='22.2',
+        description=('Itici besleme gerilimi (V); 22.2 = 6S nominal. W30 tablosu 16-24 V, '
+                     'T200 10-20 V. Calisirken degistirmek icin gz topic '
+                     '/model/prototype_vehicle/battery_voltage (gz.msgs.Double)')
     )
 
     spawn_args = [

@@ -5,23 +5,23 @@ source:
   step_file: Araç 2026.STEP
   generated: '2026-12-21'
   generator: scripts/vehicle_model/generate_vehicle_model.py
-mass: 11.0717
+mass: 11.3277
 com:
-- -0.010673
-- 0.000309
-- -0.027749
+- -0.011419
+- 0.000302
+- -0.027874
 inertia:
-  ixx: 0.182024
-  iyy: 0.211527
-  izz: 0.344069
-  ixy: 0.004866
-  ixz: 0.000439
+  ixx: 0.205503
+  iyy: 0.228699
+  izz: 0.383877
+  ixy: 0.005097
+  ixz: 0.000392
   iyz: -0.003018
-displaced_volume: 0.0112717
+displaced_volume: 0.0115277
 cob:
-- -0.010673
-- 0.000309
-- -0.014203
+- -0.011419
+- 0.000302
+- -0.01452
 net_buoyancy_kg: 0.2
 fluid_added_mass:
   xx: 3.480585
@@ -281,7 +281,7 @@ collisions:
   - 0.0
 - name: thruster_1
   type: sphere
-  radius: 0.035538
+  radius: 0.037449
   xyz:
   - 0.157549
   - 0.195143
@@ -292,7 +292,7 @@ collisions:
   - 0.0
 - name: thruster_2
   type: sphere
-  radius: 0.035538
+  radius: 0.037449
   xyz:
   - 0.157549
   - -0.195143
@@ -303,7 +303,7 @@ collisions:
   - 0.0
 - name: thruster_3
   type: sphere
-  radius: 0.035538
+  radius: 0.037449
   xyz:
   - -0.246069
   - -0.195143
@@ -314,7 +314,7 @@ collisions:
   - 0.0
 - name: thruster_4
   type: sphere
-  radius: 0.035538
+  radius: 0.037449
   xyz:
   - -0.246069
   - 0.195143
@@ -326,7 +326,7 @@ collisions:
 - name: thruster_5
   type: cylinder
   radius: 0.05
-  length: 0.023937
+  length: 0.028011
   xyz:
   - 0.049738
   - 0.194287
@@ -338,7 +338,7 @@ collisions:
 - name: thruster_6
   type: cylinder
   radius: 0.05
-  length: 0.023937
+  length: 0.028011
   xyz:
   - 0.049742
   - -0.194287
@@ -350,7 +350,7 @@ collisions:
 - name: thruster_7
   type: cylinder
   radius: 0.05
-  length: 0.023937
+  length: 0.028011
   xyz:
   - -0.138262
   - 0.194287
@@ -362,7 +362,7 @@ collisions:
 - name: thruster_8
   type: cylinder
   radius: 0.05
-  length: 0.023937
+  length: 0.028011
   xyz:
   - -0.138258
   - -0.194287

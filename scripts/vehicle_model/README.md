@@ -8,7 +8,8 @@ changes, and commit what they write.
 | Script | Writes |
 | --- | --- |
 | `generate_vehicle_model.py` | `meshes/vehicle_2026.glb`, `meshes/torpedo_dart.glb`, `config/vehicle_2026.yaml` |
-| `t200_table.py` | `config/t200_performance.yaml` |
+| `w30_table.py` | `config/w30_performance.yaml` (the vehicle's CubeMars W30s) |
+| `t200_table.py` | `config/t200_performance.yaml` (Blue Robotics T200, optional) |
 | `check_dynamics.py` | nothing: runs the built model headless and checks how it behaves |
 
 ## Regenerating
@@ -21,6 +22,9 @@ python3 generate_vehicle_model.py "/path/to/Araç 2026.STEP"
 # after changing only constants, reuse the cache (add --no-visual to keep the mesh)
 python3 generate_vehicle_model.py
 
+# W30 table: the numbers are typed in from CubeMars' W30 test charts
+# (thrust, rpm, current vs. PWM at 16/19/24 V) inside the script
+python3 w30_table.py
 # T200 table, from
 # https://cad.bluerobotics.com/T200-Public-Performance-Data-10-20V-September-2019.xlsx
 python3 t200_table.py T200-Public-Performance-Data-10-20V-September-2019.xlsx
@@ -48,22 +52,22 @@ is x forward, y left, z up, in m, with its origin at the centre of the
 pressure hull. Shells are classified:
 - hull tube: the largest closed shell;
 - end caps: square flanges and the front window;
-- the 8 T200s;
+- the 8 thrusters (CubeMars W30, Ø100 × 107 mm);
 - the two torpedo darts;
 - other parts.
 
 **Visual.** Faces are grouped by CAD colour, decimated to about 220k
 triangles and written as one PBR glTF. The hull and the front window are
-translucent acrylic. The CAD is mostly black (frame) and dark grey (T200s),
+translucent acrylic. The CAD is mostly black (frame) and dark grey (thrusters),
 and the mesh keeps those colours.
 
-**Buoyancy.** Each closed shell's volume comes from the mesh (11.27 L
+**Buoyancy.** Each closed shell's volume comes from the mesh (11.53 L
 total). The collision shapes match those volumes and, with the world's
 graded Buoyancy system, give buoyancy and a waterline:
 - the hull is 6 horizontal slabs whose widths match the circle at each
   height;
 - the end caps are boxes;
-- the T200s are cylinders (vertical) or spheres (horizontal);
+- the thrusters are cylinders (vertical) or spheres (horizontal);
 - other parts are boxes thinned to their real volume.
 
 No shape is rotated: gz-sim 8's graded buoyancy ignores a collision's
@@ -75,10 +79,12 @@ the vehicle stall under the surface.
   rises at about 7 cm/s.
 - The CAD parts get material densities from their colour (`MATERIALS`:
   frame POM, acrylic, aluminium, printed plastic, ...).
-- Each T200 is 344 g; the DVL is 200 g.
+- Each W30 is 420 g in air, 200 g in water (from the thruster block of
+  `w30_performance.yaml`); the DVL is 200 g.
 - The rest is internal mass that the CAD does not show (electronics,
   batteries, ballast). It is placed so the centre of mass sits under the
-  centre of buoyancy, at `INTERNAL_Z` (−25 mm). This gives BG = 13.5 mm.
+  centre of buoyancy, at `INTERNAL_Z` (−25 mm). This gives a mass of
+  11.33 kg and BG = 13.4 mm.
 - **All of the mass/trim numbers are estimates**: the real mass, ballast
   and BG should be measured and put here.
 
@@ -86,7 +92,7 @@ the vehicle stall under the surface.
 integrates it implicitly):
 - Hull: per slice, as a slender body with the same L/D (axial 0.14,
   transverse 0.80).
-- T200 ducts: water inside the duct moves with it.
+- Thruster nozzles: water inside the duct moves with it.
 - Every other part: DNV-RP-C205 rectangular-plate coefficients in each
   direction, reduced for perforation by the DNV-RP-H103 (§4.6.4.1) curve
   (A/A₀ = 0.7 + 0.3·cos(π(P−5)/34) for 5 < P < 34 %, exp((10−P)/28) above).
@@ -117,8 +123,8 @@ same, so the full matrix is kept and the warning can be ignored.
   F = −½ρ·S·CLα·|u|·w_local at its trailing edge (Helmbold lift slope),
   and so does the hull's flat rear end (−U·v·m′_base). These forces resist
   sideslip and damp turning in proportion to speed.
-- **Result:** at full thrust (1.6 m/s) the vehicle now holds its heading
-  open loop within about 1° and pitches nose-up about 7°.
+- **Result:** at full thrust (W30 at 22.2 V, 1.77 m/s) the vehicle holds
+  its heading open loop within about 1° and pitches nose-up about 7°.
 - **Limitation:** the base/trailing-edge position is taken for forward
   motion. Going backwards it is not swapped.
 
@@ -127,8 +133,19 @@ same, so the full matrix is kept and the warning can be ignored.
 - They are numbered and signed like ArduSub's vectored-6DOF frame
   (BlueROV2 Heavy layout: 1 FR, 2 FL, 3 RR, 4 RL horizontal; 5–8 vertical).
   The script fails if the CAD axes do not line up with that frame.
-- `T200Thruster` (`auv_description/src`) uses the measured table at the
-  battery voltage, with:
+- `TableThruster` (`auv_description/src`) uses the measured table at the
+  battery voltage (default 22.2 V, 6S nominal), with the constants from the
+  table's `thruster` block. For the W30:
   - a 0.1 s spin-up lag;
-  - thrust loss with advance ratio (zero thrust at J = 0.9, D = 76 mm);
-  - 0.011 N·m/N reaction torque.
+  - thrust loss with advance ratio (zero thrust at J = 1.1, about 0.9 ×
+    pitch/diameter for the 3.6 in / 76.1 mm propeller);
+  - 0.012 N·m/N reaction torque (540 W, ~80 % motor efficiency, 4608 rpm at
+    75.5 N).
+- The W30 charts have no points between 1350 and 1650 µs except 1500, so
+  the ESC dead band is not known. The plugin ramps linearly to zero at
+  1500 µs; measure the real dead band and add the points to `w30_table.py`.
+- **Thrust vs. trim.** The vertical thrusters' centroid is 3.3 cm behind the
+  estimated centre of mass. At 22.2 V a 1600 µs open-loop dive gives 1.55 N·m
+  nose-up, more than the 1.48 N·m that BG = 13.4 mm can hold, so the vehicle
+  pitches up in MANUAL. ArduSub's attitude loop corrects it in STABILIZE and
+  ALT_HOLD. `check_dynamics.py` therefore dives at 5 N per thruster.

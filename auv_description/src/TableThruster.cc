@@ -1,13 +1,15 @@
-// T200Thruster - gz-sim system for a Blue Robotics T200 driven by an ESC pulse.
+// TableThruster - gz-sim system for an ROV thruster driven by an ESC pulse,
+// from the manufacturer's measured thrust/RPM/current table (CubeMars W30:
+// config/w30_performance.yaml; Blue Robotics T200: config/t200_performance.yaml).
 //
 // Replaces gz::sim::systems::Thruster for this vehicle. That plugin turns a
 // thrust command straight into force, so with ArduPilot's linear PWM mapping
 // the simulated thruster was linear, symmetric, instant and dead-band free -
-// none of which the real T200 is. This one:
+// none of which a real thruster is. This one:
 //
-//  * looks thrust, RPM and current up in Blue Robotics' measured bollard-pull
-//    table (config/t200_performance.yaml, 10-20 V), interpolated in PWM and
-//    supply voltage: asymmetric forward/reverse, real dead band, real curve;
+//  * looks thrust, RPM and current up in the measured bollard-pull table,
+//    interpolated in PWM and supply voltage: asymmetric forward/reverse,
+//    the dead band (where the table has one), the real curve;
 //  * lags the response with a first-order motor/ESC time constant;
 //  * loses thrust as the water comes in faster (advance ratio J = Va / nD),
 //    since the table is measured at zero inflow;
@@ -89,7 +91,7 @@ struct Curve
 };
 }  // namespace
 
-class T200Thruster : public gz::sim::System,
+class TableThruster : public gz::sim::System,
                      public gz::sim::ISystemConfigure,
                      public gz::sim::ISystemPreUpdate
 {
@@ -104,7 +106,7 @@ public:
     this->joint = model.JointByName(_ecm, jointName);
     if (this->joint == gz::sim::kNullEntity)
     {
-      gzerr << "[T200Thruster] joint [" << jointName << "] not found\n";
+      gzerr << "[TableThruster] joint [" << jointName << "] not found\n";
       return;
     }
     gz::sim::Joint joint(this->joint);
@@ -136,7 +138,7 @@ public:
       if (c.thrust.size() != this->pwm.size() || c.rpm.size() != this->pwm.size() ||
           c.current.size() != this->pwm.size())
       {
-        gzerr << "[T200Thruster] curve at " << c.voltage << " V does not match <pwm>\n";
+        gzerr << "[TableThruster] curve at " << c.voltage << " V does not match <pwm>\n";
         return;
       }
       this->curves.push_back(c);
@@ -145,14 +147,14 @@ public:
               [](const Curve &a, const Curve &b) { return a.voltage < b.voltage; });
     if (this->pwm.size() < 2 || this->curves.empty())
     {
-      gzerr << "[T200Thruster] needs <pwm> and at least one <curve>\n";
+      gzerr << "[TableThruster] needs <pwm> and at least one <curve>\n";
       return;
     }
 
     const auto topic = _sdf->Get<std::string>("topic", "").first;
-    this->node.Subscribe(topic, &T200Thruster::OnCmd, this);
+    this->node.Subscribe(topic, &TableThruster::OnCmd, this);
     if (_sdf->HasElement("voltage_topic"))
-      this->node.Subscribe(_sdf->Get<std::string>("voltage_topic"), &T200Thruster::OnVoltage,
+      this->node.Subscribe(_sdf->Get<std::string>("voltage_topic"), &TableThruster::OnVoltage,
                            this);
     const auto prefix = _sdf->Get<std::string>("state_topic_prefix", "").first;
     if (!prefix.empty())
@@ -162,7 +164,7 @@ public:
     }
     gz::sim::Link(this->parent).EnableVelocityChecks(_ecm, true);
     this->ready = true;
-    gzmsg << "[T200Thruster] " << jointName << " listening on " << topic << " ("
+    gzmsg << "[TableThruster] " << jointName << " listening on " << topic << " ("
           << this->curves.size() << " voltage curves, " << this->voltage << " V)\n";
   }
 
@@ -286,6 +288,6 @@ private:
 };
 }  // namespace nautronics
 
-GZ_ADD_PLUGIN(nautronics::T200Thruster, gz::sim::System,
-              nautronics::T200Thruster::ISystemConfigure,
-              nautronics::T200Thruster::ISystemPreUpdate)
+GZ_ADD_PLUGIN(nautronics::TableThruster, gz::sim::System,
+              nautronics::TableThruster::ISystemConfigure,
+              nautronics::TableThruster::ISystemPreUpdate)
