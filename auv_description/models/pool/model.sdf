@@ -1111,6 +1111,10 @@
     <link name="water_link">
       <visual name="water_visual">
         <pose>0 0 -1.065 0 0 0</pose>
+        <!-- Translucent, but a shadow caster all the same: it put the whole
+             pool floor and walls in its shadow, which is why they looked
+             dark grey instead of sunlit pool blue. -->
+        <cast_shadows>false</cast_shadows>
         <geometry>
           <box><size>24.1 49.1 2.13</size></box>
         </geometry>
