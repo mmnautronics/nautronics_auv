@@ -40,7 +40,7 @@ spawned into.
   (otherwise use `thruster_model:=gz`).
 - **`scripts/urdf_to_sdf.py`**: xacro → SDF for spawning (keeps
   `<fluid_added_mass>` in the inertial block and sets collision bitmasks).
-- **`models/water_surface*/`**: visual-only water surface, bright from below
+- **`models/water_surface*/`**: visual-only translucent water surface, the only water visual
   (the physics surface is the Buoyancy system's graded density at z = 0).
 - **`models/`**: course/prop models spawned into the worlds (`pool`,
   `teknofest_pipe`, `robosub_*`, `bluerov2_heavy`, `sand_heightmap`, ...).

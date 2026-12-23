@@ -11,7 +11,7 @@
     <static>true</static>
     <link name="link">
       <visual name="surface">
-        <pose>0 0 -0.001 0 0 0</pose>
+        <pose>0 0 -0.01 0 0 0</pose>
         <cast_shadows>false</cast_shadows>
         <transparency>0.55</transparency>
         <geometry>
