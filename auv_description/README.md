@@ -51,7 +51,7 @@ spawned into.
   not: `scatter_ratio` 0). To change how clear the water is, change the alpha
   of `materials/textures/haze_puff.png`. The particle colour must be baked
   into that texture, because ogre2 ignores the colour settings.
-  The emitter's `<size>` is `50 1.75 25` for a 25 × 50 × 1.75 m box: Ogre
+  The emitter's `<size>` is `50 1.45 25` for a 25 × 50 × 1.45 m box: Ogre
   maps the SDF axes x → world y, y → world z and z → world x.
 - **`models/`**: course/prop models spawned into the worlds (`pool`,
   `teknofest_pipe`, `robosub_*`, `bluerov2_heavy`, `sand_heightmap`, ...).

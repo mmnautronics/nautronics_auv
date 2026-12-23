@@ -25,6 +25,23 @@ def body_offset(x, y, z, yaw, offset, axis):
     return PythonExpression([z, f' + {dz}'])
 
 
+def nvidia_offload_env():
+    """Render Gazebo (GUI and camera sensors) on the NVIDIA GPU of a hybrid laptop.
+
+    Without this, PRIME laptops render on the integrated GPU, and the GUI plus
+    the vehicle's cameras pull the real-time factor well below 1. GLX (GUI) and
+    EGL (sensors) pick their vendor separately. No-op without the NVIDIA driver.
+    """
+    if not os.path.exists('/proc/driver/nvidia/version'):
+        return []
+    env = [SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1'),
+           SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia')]
+    egl = '/usr/share/glvnd/egl_vendor.d/10_nvidia.json'
+    if os.path.exists(egl):
+        env.append(SetEnvironmentVariable('__EGL_VENDOR_LIBRARY_FILENAMES', egl))
+    return env
+
+
 def generate_launch_description():
     pkg_name = 'auv_description'
     pkg_share = get_package_share_directory(pkg_name)
@@ -233,6 +250,9 @@ def generate_launch_description():
     )
     
     return LaunchDescription([
+        # Must come before gz_sim: actions run in order, so environment set
+        # after it never reaches the Gazebo processes.
+        *nvidia_offload_env(),
         rviz_arg,
         sim_time_arg,
         world_arg,
@@ -250,7 +270,5 @@ def generate_launch_description():
         spawn_torpedo2,
         sim_dvl,
         sim_pressure,
-        SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1'),
-        SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia')
         # rviz_node
     ])
