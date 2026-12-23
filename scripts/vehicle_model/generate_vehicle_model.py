@@ -67,10 +67,17 @@ THRUSTER_TABLE = 'w30_performance.yaml'
 _THR = yaml.safe_load((MODEL_DIR / 'config' / THRUSTER_TABLE).read_text())['thruster']
 THRUSTER_MASS = float(_THR['mass'])
 THRUSTER_DISPLACEMENT = float(_THR['displacement'])
-# Unseen internal mass (electronics + batteries) sits low in the hull.
-INTERNAL_Z = -0.025
-INTERNAL_RADIUS = 0.060
-INTERNAL_LENGTH = 0.30
+# What the CAD does not show, as the team builds and trims the real vehicle:
+# the battery (1.2 kg) lies in the middle of the tube, the electronics stack
+# sits in the tube with it, and whatever mass is still missing to reach the
+# trimmed total is the lead the team adds by hand - bolted to the bottom of
+# the frame, fore/aft and left/right where it makes the vehicle sit level.
+BATTERY_MASS = 1.2
+BATTERY_Z = -0.02  # battery tray just below the tube axis
+BATTERY_SIZE = (0.14, 0.07, 0.05)  # m, for its inertia
+ELECTRONICS_MASS = 0.6  # Jetson, Pixhawk, ESCs, power board, wiring (estimate)
+ELECTRONICS_Z = 0.01
+BALLAST_ABOVE_BOTTOM = 0.015  # m: centre of the lead above the frame's lowest point
 # DVL-A50 puck (macros/dvl_macro.xacro) is not in the CAD but has a collision,
 # so it displaces water in the sim; count it.
 DVL_VOLUME = math.pi * 0.0368**2 * 0.04
@@ -517,16 +524,41 @@ def physics(shells, r_hull):
         items.append((THRUSTER_MASS, t['pos'], np.eye(3) * THRUSTER_MASS * 0.045**2 * 0.5))
     items.append((DVL_MASS, DVL_POS, np.eye(3) * 2e-4))
     known = sum(m for m, _, _ in items)
-    m_int = mass - known
-    if m_int <= 0:
-        sys.exit(f'known parts ({known:.2f} kg) exceed the trimmed mass ({mass:.2f} kg)')
-    moment = sum(m * c for m, c, _ in items)
-    target = np.array([cob[0], cob[1], 0.0])
-    p_int = (mass * target - moment) / m_int
-    p_int[2] = INTERNAL_Z
-    r, L = INTERNAL_RADIUS, INTERNAL_LENGTH
-    i_int = np.diag([0.5 * m_int * r * r] + [m_int * (3 * r * r + L * L) / 12] * 2)
-    items.append((m_int, p_int, i_int))
+
+    def box_inertia(m, size):
+        a, b, c = size
+        return np.diag([b * b + c * c, a * a + c * c, a * a + b * b]) * m / 12
+
+    m_ball = mass - known - BATTERY_MASS - ELECTRONICS_MASS
+    if m_ball <= 0:
+        sys.exit(f'CAD parts + battery + electronics ({mass - m_ball:.2f} kg) exceed the '
+                 f'trimmed mass ({mass:.2f} kg): no room for trim weights')
+    # Trim as the team does it: the lead goes on the bottom of the frame where
+    # it levels the vehicle (centre of mass straight under the centre of
+    # buoyancy); if the frame ends before that point, the lead goes to its end
+    # and the battery slides along the tube for the rest.
+    frame = np.vstack([s['v'] for s in shells if s['role'] == 'part'])
+    z_bottom = frame[:, 2].min()
+    rails = frame[frame[:, 2] < z_bottom + 0.02]
+    target = cob[:2]
+    moment = sum(m * c for m, c, _ in items)[:2]
+    xc_tube = (fx0 + rx1) / 2
+    m_in = BATTERY_MASS + ELECTRONICS_MASS
+    need = mass * target - moment - m_in * np.array([xc_tube, 0.0])  # for the lead
+    p_ball = need / m_ball
+    p_ball = np.clip(p_ball, rails[:, :2].min(0) + 0.03, rails[:, :2].max(0) - 0.03)
+    shift = (need - m_ball * p_ball) / m_in  # left for battery + electronics
+    half = (fx0 - rx1) / 2 - BATTERY_SIZE[0] / 2
+    if abs(shift[0]) > half:
+        sys.exit(f'cannot trim level: battery would have to move {shift[0]:+.3f} m')
+    batt = np.array([xc_tube + shift[0], shift[1], BATTERY_Z])
+    elec = np.array([xc_tube + shift[0], shift[1], ELECTRONICS_Z])
+    items.append((BATTERY_MASS, batt, box_inertia(BATTERY_MASS, BATTERY_SIZE)))
+    items.append((ELECTRONICS_MASS, elec, box_inertia(ELECTRONICS_MASS, (0.2, 0.08, 0.06))))
+    p_ball = np.array([p_ball[0], p_ball[1], z_bottom + BALLAST_ABOVE_BOTTOM])
+    items.append((m_ball, p_ball, box_inertia(m_ball, (0.06, 0.04, 0.02))))
+    print(f'trim: lead {m_ball:.2f} kg at {np.round(p_ball, 3)}, battery at {np.round(batt, 3)}')
+    m_int, p_int = m_ball, p_ball
     com = sum(m * c for m, c, _ in items) / mass
     inertia = np.zeros((3, 3))
     for m, c, i1 in items:
@@ -816,8 +848,9 @@ def main():
     lo, hi = P['bbox']
     print(f'size (m): {hi - lo}  (x {lo[0]:.3f}..{hi[0]:.3f}, z {lo[2]:.3f}..{hi[2]:.3f})')
     print(f'displaced volume {P["volume"] * 1e3:.2f} L -> mass {P["mass"]:.2f} kg '
-          f'(CAD parts {P["known"]:.2f} kg + internal {P["internal"][0]:.2f} kg '
-          f'at {P["internal"][1]})')
+          f'(CAD parts {P["known"]:.2f} kg + battery {BATTERY_MASS} + electronics '
+          f'{ELECTRONICS_MASS} + trim weights {P["internal"][0]:.2f} kg at '
+          f'{np.round(P["internal"][1], 3)})')
     print(f'CoB {P["cob"]}  CoM {P["com"]}  BG {P["cob"][2] - P["com"][2]:.4f} m')
     print('inertia\n', P['inertia'])
     print('added mass diag', np.diag(P['added_mass']))

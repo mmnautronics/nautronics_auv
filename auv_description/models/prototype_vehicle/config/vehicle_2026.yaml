@@ -3,20 +3,20 @@
 # (x forward, y left, z up; origin = centre of the pressure hull). SI units.
 source:
   step_file: Araç 2026.STEP
-  generated: '2026-12-21'
+  generated: '2026-12-23'
   generator: scripts/vehicle_model/generate_vehicle_model.py
 mass: 11.3277
 com:
 - -0.011419
 - 0.000302
-- -0.027874
+- -0.031103
 inertia:
-  ixx: 0.205503
-  iyy: 0.228699
-  izz: 0.383877
-  ixy: 0.005097
-  ixz: 0.000392
-  iyz: -0.003018
+  ixx: 0.211856
+  iyy: 0.22354
+  izz: 0.370809
+  ixy: 0.005649
+  ixz: 0.005702
+  iyz: -0.005097
 displaced_volume: 0.0115277
 cob:
 - -0.011419

@@ -81,10 +81,15 @@ the vehicle stall under the surface.
   frame POM, acrylic, aluminium, printed plastic, ...).
 - Each W30 is 420 g in air, 200 g in water (from the thruster block of
   `w30_performance.yaml`); the DVL is 200 g.
-- The rest is internal mass that the CAD does not show (electronics,
-  batteries, ballast). It is placed so the centre of mass sits under the
-  centre of buoyancy, at `INTERNAL_Z` (−25 mm). This gives a mass of
-  11.33 kg and BG = 13.4 mm.
+- What the CAD does not show is filled in as the team builds and trims the
+  real vehicle:
+  - the battery, 1.2 kg, in the middle of the tube;
+  - the electronics, an estimated 0.6 kg, in the tube;
+  - the rest (0.49 kg) is lead added by hand on the bottom of the frame,
+    placed so the vehicle sits level.
+- The frame ends before the point that would level the vehicle, so the lead
+  goes to the frame's front end and the battery slides 5.7 cm forward. This
+  gives a mass of 11.33 kg and BG = 16.6 mm.
 - **All of the mass/trim numbers are estimates**: the real mass, ballast
   and BG should be measured and put here.
 
@@ -146,6 +151,6 @@ same, so the full matrix is kept and the warning can be ignored.
   1500 µs; measure the real dead band and add the points to `w30_table.py`.
 - **Thrust vs. trim.** The vertical thrusters' centroid is 3.3 cm behind the
   estimated centre of mass. At 22.2 V a 1600 µs open-loop dive gives 1.55 N·m
-  nose-up, more than the 1.48 N·m that BG = 13.4 mm can hold, so the vehicle
-  pitches up in MANUAL. ArduSub's attitude loop corrects it in STABILIZE and
+  nose-up, close to the 1.85 N·m that BG = 16.6 mm can hold, so the vehicle
+  pitches up hard in MANUAL. ArduSub's attitude loop corrects it in STABILIZE and
   ALT_HOLD. `check_dynamics.py` therefore dives at 5 N per thruster.
