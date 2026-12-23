@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <ambient>0.40 0.62 0.68 1.0</ambient>
       <background>0.45 0.72 0.80 1.0</background>
       <shadows>true</shadows>
+      <grid>false</grid>
     </scene>
 
     <!-- Sunlight as it reaches the pool floor: water absorbs red first, so the

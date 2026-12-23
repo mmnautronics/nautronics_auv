@@ -7,16 +7,16 @@ source:
   generator: scripts/vehicle_model/generate_vehicle_model.py
 mass: 11.3277
 com:
-- -0.011419
-- 0.000302
+- -0.010839
+- 0.000308
 - -0.031103
 inertia:
-  ixx: 0.211856
-  iyy: 0.22354
-  izz: 0.370809
-  ixy: 0.005649
-  ixz: 0.005702
-  iyz: -0.005097
+  ixx: 0.211852
+  iyy: 0.224455
+  izz: 0.371719
+  ixy: 0.005645
+  ixz: 0.005563
+  iyz: -0.005089
 displaced_volume: 0.0115277
 cob:
 - -0.011419
@@ -49,16 +49,16 @@ damping_linear:
   xU: -6.4415
   yV: -9.8604
   zW: -18.0162
-  kP: -0.0205
-  mQ: -0.0227
-  nR: -0.0404
+  kP: -0.0775
+  mQ: -0.0775
+  nR: -0.0775
 damping_quadratic:
   xUabsU: -32.2074
   yVabsV: -49.302
   zWabsW: -90.0812
-  kPabsP: -0.411
-  mQabsQ: -0.4546
-  nRabsR: -0.8075
+  kPabsP: -1.55
+  mQabsQ: -1.55
+  nRabsR: -1.55
 damping_cross:
 - name: zWabsU
   value: -42.5226
@@ -76,6 +76,22 @@ damping_cross:
   value: 10.7064
 - name: nRabsU
   value: -2.3109
+- name: mU
+  value: 0.0116
+- name: kV
+  value: -0.0177
+- name: nV
+  value: 0.4364
+- name: mW
+  value: -0.7974
+- name: mUabsU
+  value: 0.058
+- name: kVabsV
+  value: -0.0887
+- name: nVabsV
+  value: 2.1821
+- name: mWabsW
+  value: -3.987
 projected_area:
   x: 0.07157
   y: 0.08964

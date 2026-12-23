@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <ambient>0.4 0.4 0.4 1.0</ambient>
       <sky><clouds><speed>12</speed></clouds></sky>
       <shadows>false</shadows>
+      <grid>false</grid>
     </scene>
 
     <include><uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun</uri></include>

@@ -6,7 +6,7 @@
   where a real pool's surface reflects and caps the view.
   A thin box rather than a plane so both faces render. It is the only water
   visual: the pool model used to have a water-volume box whose top face sat
-  exactly here, and the two (plus the GUI grid at z = 0) z-fought and swapped
+  exactly here, and the two z-fought and swapped
   draw order as the camera moved. 1 cm below z = 0 for the same reason.
 -->
 <sdf version="1.9">

@@ -188,10 +188,7 @@ def main():
 
     print('3. Full forward surge at 1 m depth')
     # Dive first, then surge; positive on 5-8 pushes down.
-    # 5 N per vertical thruster whatever the model and voltage: with the
-    # vertical thrusters' centroid behind the centre of mass, a hard open-loop
-    # dive pitches the nose up (ArduSub's attitude loop handles that on the
-    # real vehicle; this check is open loop).
+    # 5 N per vertical thruster whatever the model and voltage.
     dive = pulse_for_thrust(args.thruster_model, args.voltage, 5.0)
     sim.command({5: dive, 6: dive, 7: dive, 8: dive})
     sim.run(10)

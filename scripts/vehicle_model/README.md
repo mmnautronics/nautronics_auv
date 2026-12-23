@@ -113,7 +113,21 @@ same, so the full matrix is kept and the warning can be ignored.
 **Damping** (gz Hydrodynamics plugin, Fossen form):
 - **Quadratic drag:** ½ρ·Cd·A, with A projected from the CAD silhouette in
   each direction and Cd 0.9 / 1.1 / 1.1 (bluff open frame).
-- **Rotational drag:** strip theory, part by part (∫ ½ρ·Cd·|r|³ dA).
+- **Rotational drag:** strip theory, part by part (∫ ½ρ·Cd·|r|³ dA), but
+  at least what was identified on a BlueROV2 Heavy, a frame of the same size
+  (1.55 N·m·s²/rad² quadratic, 0.07 N·m·s/rad linear; Wu 2018, von Benzon
+  et al. 2022). Strip theory over the solid parts gives a third of that and
+  left the vehicle rocking for a dozen periods after every push.
+- **Where the drag acts.** gz's Hydrodynamics plugin applies its force at the
+  link origin. Moment terms (`mWabsW`, `mUabsU`, `nVabsV`, ...) move each
+  drag force onto the line of the thrusters that drive that axis: heave drag
+  over the middle of the vertical thrusters (3 cm aft of the CoM), surge and
+  sway drag at the horizontal thrusters' height (3 cm above it). This is a
+  calibration to the real vehicle, which goes straight forward and up/down
+  level in MANUAL. In steady motion thrust and drag are equal and opposite,
+  so they only cancel on the same line. The silhouette centroids (printed by
+  the script) are about 2 cm off that and tipped the vehicle over in a climb
+  or at full surge; they weigh the open plates like solid ones.
 - **Linear damping:** from a crossover speed of 0.2 m/s and 0.05 rad/s,
   where linear equals quadratic damping (as in measured BlueROV2 data).
 - **Lift, the `damping_cross` terms (`yVabsU`, `nRabsU`, ...).** The added
@@ -129,7 +143,7 @@ same, so the full matrix is kept and the warning can be ignored.
   and so does the hull's flat rear end (−U·v·m′_base). These forces resist
   sideslip and damp turning in proportion to speed.
 - **Result:** at full thrust (W30 at 22.2 V, 1.77 m/s) the vehicle holds
-  its heading open loop within about 1° and pitches nose-up about 7°.
+  its heading open loop within about 2° and pitches about 2°.
 - **Limitation:** the base/trailing-edge position is taken for forward
   motion. Going backwards it is not swapped.
 
@@ -150,7 +164,8 @@ same, so the full matrix is kept and the warning can be ignored.
   the ESC dead band is not known. The plugin ramps linearly to zero at
   1500 µs; measure the real dead band and add the points to `w30_table.py`.
 - **Thrust vs. trim.** The vertical thrusters' centroid is 3.3 cm behind the
-  estimated centre of mass. At 22.2 V a 1600 µs open-loop dive gives 1.55 N·m
-  nose-up, close to the 1.85 N·m that BG = 16.6 mm can hold, so the vehicle
-  pitches up hard in MANUAL. ArduSub's attitude loop corrects it in STABILIZE and
-  ALT_HOLD. `check_dynamics.py` therefore dives at 5 N per thruster.
+  centre of mass. With heave drag on the same line (above), a steady climb
+  or dive in MANUAL stays within 1–4° even at full thrust. A sudden full
+  command still nods the vehicle 10–25° for half a second, while it
+  accelerates and drag has not built up yet; STABILIZE and ALT_HOLD hold it
+  level.

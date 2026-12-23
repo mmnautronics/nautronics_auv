@@ -127,6 +127,8 @@ CD = {'x': 0.9, 'y': 1.1, 'z': 1.1}
 # measured BlueROV2 data (Wu 2018: ~0.2 m/s translation, ~0.05 rad/s rotation).
 LIN_CROSSOVER_TRANS = 0.2
 LIN_CROSSOVER_ROT = 0.05
+ROT_QUAD_MIN = -1.55  # N*m*s^2/rad^2, BlueROV2 Heavy, identified (K, M, N alike)
+ROT_LIN_MIN = -0.07  # N*m*s/rad, same source
 # Slender-body coefficients for the hull (prolate spheroid of the same L/D).
 HULL_AXIAL_K = 0.14
 HULL_TRANSVERSE_K = 0.80
@@ -507,6 +509,8 @@ def physics(shells, r_hull):
                           radius=(3 * small_v / (4 * math.pi)) ** (1 / 3),
                           xyz=(small_c / small_v).tolist(), rpy=[0, 0, 0], volume=small_v))
 
+    x_vert = float(np.mean([t['pos'][0] for t in thrusters if abs(t['axis'][2]) > 0.9]))
+
     vol = sum(p['volume'] for p in prims) + DVL_VOLUME
     cob = (sum(p['volume'] * np.array(p['xyz']) for p in prims) + DVL_VOLUME * DVL_POS) / vol
     mass = RHO * vol - NET_BUOYANCY_KG
@@ -540,7 +544,11 @@ def physics(shells, r_hull):
     frame = np.vstack([s['v'] for s in shells if s['role'] == 'part'])
     z_bottom = frame[:, 2].min()
     rails = frame[frame[:, 2] < z_bottom + 0.02]
-    target = cob[:2]
+    # Trimmed in the water, the vehicle rises slowly (slightly positive) and
+    # the team adds weight until it rises level: the surplus buoyancy at the
+    # CoB is then balanced by the heave drag, which acts over the vertical
+    # thrusters (see the drag lines below), so the CoM sits a hair off the CoB.
+    target = cob[:2] + NET_BUOYANCY_KG / mass * (cob[:2] - np.array([x_vert, 0.0]))
     moment = sum(m * c for m, c, _ in items)[:2]
     xc_tube = (fx0 + rx1) / 2
     m_in = BATTERY_MASS + ELECTRONICS_MASS
@@ -617,6 +625,12 @@ def physics(shells, r_hull):
         pts, pa = silhouette(allv, allt, i, pix=0.002, rng=rng)
         sil[name] = (pts, pa)
     area = {k: len(p) * pa for k, (p, pa) in sil.items()}
+    # Where each drag force acts: the centroid of the silhouette it comes
+    # from (x drag: (y, z) of the front view, etc.).
+    drag_at = {k: p.mean(0) for k, (p, _) in sil.items()}
+    print('drag centres: x-drag at (y, z) =', np.round(drag_at['x'], 4),
+          ' y-drag at (x, z) =', np.round(drag_at['y'], 4),
+          ' z-drag at (x, y) =', np.round(drag_at['z'], 4))
     quad = {
         'xUabsU': -0.5 * RHO * CD['x'] * area['x'],
         'yVabsV': -0.5 * RHO * CD['y'] * area['y'],
@@ -640,14 +654,21 @@ def physics(shells, r_hull):
     quad['kPabsP'] = -half * (CD['y'] * m3[('y', 1)] + CD['z'] * m3[('z', 1)])
     quad['mQabsQ'] = -half * (CD['x'] * m3[('x', 1)] + CD['z'] * m3[('z', 0)])
     quad['nRabsR'] = -half * (CD['x'] * m3[('x', 0)] + CD['y'] * m3[('y', 0)])
+    # Strip theory over the solid parts misses most of the rotational drag of
+    # an open frame (vortex shedding off every plate edge and hole, thruster
+    # ducts, cables). Use at least what was measured on a BlueROV2 Heavy, a
+    # frame of the same size (Wu 2018; von Benzon et al. 2022): without it
+    # the vehicle rocks for a dozen periods after every push.
+    for k in ('kPabsP', 'mQabsQ', 'nRabsR'):
+        quad[k] = min(quad[k], ROT_QUAD_MIN)
     quad = {k: float(v) for k, v in quad.items()}
     lin = {
         'xU': quad['xUabsU'] * LIN_CROSSOVER_TRANS,
         'yV': quad['yVabsV'] * LIN_CROSSOVER_TRANS,
         'zW': quad['zWabsW'] * LIN_CROSSOVER_TRANS,
-        'kP': quad['kPabsP'] * LIN_CROSSOVER_ROT,
-        'mQ': quad['mQabsQ'] * LIN_CROSSOVER_ROT,
-        'nR': quad['nRabsR'] * LIN_CROSSOVER_ROT,
+        'kP': min(quad['kPabsP'] * LIN_CROSSOVER_ROT, ROT_LIN_MIN),
+        'mQ': min(quad['mQabsQ'] * LIN_CROSSOVER_ROT, ROT_LIN_MIN),
+        'nR': min(quad['nRabsR'] * LIN_CROSSOVER_ROT, ROT_LIN_MIN),
     }
     cross, plates = plate_lift_terms(parts, rng)
     # Hull tube: slender-body theory (Allen & Perkins) puts the potential
@@ -662,6 +683,32 @@ def physics(shells, r_hull):
                      ('mWabsU', m_base * xb), ('mQabsU', -m_base * xb * xb)):
         cross[key] = cross.get(key, 0.0) + val
     plates.append(dict(normal='hull base', area=math.pi * r_hull**2, x=xb, k=-m_base))
+    # gz's Hydrodynamics applies its force at the link ORIGIN, not where the
+    # drag acts. The real vehicle goes straight forward, sideways and up/down
+    # in MANUAL. In steady motion thrust and drag are equal and opposite, so
+    # that only works if each axis' drag acts on the line of the thrusters
+    # that drive it (they are not on the CoM: the verticals are 3 cm aft of
+    # it, the horizontals 3 cm above it). Moment terms put each drag force
+    # there. The silhouette centroids, which weigh the open plates like
+    # solid ones, are 2 cm off and make the vehicle pitch over in a climb or
+    # at full surge (printed above, for reference).
+    hor = [t['pos'] for t in thrusters if abs(t['axis'][2]) < 0.1]
+    x_hor, z_hor = float(np.mean([p_[0] for p_ in hor])), float(np.mean([p_[2] for p_ in hor]))
+    yx, zx = 0.0, z_hor  # surge drag
+    xy, zy = x_hor, z_hor  # sway drag
+    xz, yz = x_vert, 0.0  # heave drag
+    print(f'drag lines: surge z = {zx:.4f}, sway x = {xy:.4f} z = {zy:.4f}, heave x = {xz:.4f}')
+    for abs_, d in (('', lin), ('abs', quad)):
+        def term(f, v):  # e.g. ('m', 'W') -> 'mW' or 'mWabsW'
+            return f + v + (abs_ + v if abs_ else '')
+        for key, val in ((term('m', 'U'), zx * d[term('x', 'U')]),
+                         (term('n', 'U'), -yx * d[term('x', 'U')]),
+                         (term('k', 'V'), -zy * d[term('y', 'V')]),
+                         (term('n', 'V'), xy * d[term('y', 'V')]),
+                         (term('k', 'W'), yz * d[term('z', 'W')]),
+                         (term('m', 'W'), -xz * d[term('z', 'W')])):
+            if val:
+                cross[key] = cross.get(key, 0.0) + float(val)
     return dict(prims=prims, thrusters=thrusters, volume=vol, cob=cob, mass=mass,
                 com=com, inertia=inertia, internal=(m_int, p_int), known=known,
                 added_mass=M6, quad=quad, lin=lin, area=area, cross=cross, plates=plates,
