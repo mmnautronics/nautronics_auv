@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- 5x7 ChArUco, DICT_6X6_250, square 0.15 m, marker 0.075 m -->
+<sdf version="1.6">
+  <model name="charuco_board">
+    <static>true</static>
+    <link name="link">
+      <visual name="face">
+        <cast_shadows>false</cast_shadows>
+        <geometry>
+          <mesh><uri>model://charuco_board/meshes/board.obj</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0 0 0 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://charuco_board/materials/textures/charuco_board.png</albedo_map>
+              <roughness>1.0</roughness>
+              <metalness>0.0</metalness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <visual name="backing">
+        <pose>0.007 0 0 0 0 0</pose>
+        <geometry><box><size>0.01 0.853211 1.206881</size></box></geometry>
+        <material>
+          <ambient>0.6 0.6 0.6 1</ambient>
+          <diffuse>0.6 0.6 0.6 1</diffuse>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0.007 0 0 0 0 0</pose>
+        <geometry><box><size>0.01 0.853211 1.206881</size></box></geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

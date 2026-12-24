@@ -124,6 +124,12 @@
       <name>robosub_octagon_animals</name>
       <pose>10.15 9.5 -0.78 0 0 0</pose>
     </include>
+    
+    <include>
+      <uri>model://charuco_board</uri>
+      <name>charuco_board</name>
+      <pose>-3 -5 -1.0 0 0 0</pose>
+    </include>
 
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"></plugin>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"></plugin>
