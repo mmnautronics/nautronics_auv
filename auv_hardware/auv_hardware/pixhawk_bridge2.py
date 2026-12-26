@@ -29,6 +29,8 @@ from .led_handler import LedHandler
 from .set_position_target_handler import SetPositionTargetHandler
 from .local_position_handler import LocalPositionHandler
 from .set_speed_handler import SetSpeedHandler
+from .servo_output_handler import ServoOutputHandler
+from sensor_msgs.msg import JointState
 from geometry_msgs.msg import Point
 
 POOL_ORIGIN_LAT_DEG = 40.72304
@@ -63,6 +65,7 @@ class PixhawkBridge(Node):
         self.request_message_interval(mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, 10)
         self.request_message_interval(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_PRESSURE2, 10)
         self.request_message_interval(mavutil.mavlink.MAVLINK_MSG_ID_LOCAL_POSITION_NED, 10)
+        self.request_message_interval(mavutil.mavlink.MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 50)
 
         self.status_publisher   = self.create_publisher(VehicleStatus, 'vehicle/state', 10)
         self.baro_publisher     = self.create_publisher(Float64, 'baro_data', 10)
@@ -83,13 +86,16 @@ class PixhawkBridge(Node):
         self.set_position_module   = SetPositionTargetHandler(self.master, self.get_logger())
         self.local_position_module = LocalPositionHandler(self, self.local_position_publisher)
         self.set_speed_module      = SetSpeedHandler(self.master, self.get_logger())
-        
+        self.servo_output_module   = ServoOutputHandler(
+            self, self.create_publisher(JointState, '/thrusters/pwm', 10))
+
         self.msg_handlers = {
             'HEARTBEAT': [self.telemetry_module.handle_message],
             #'VFR_HUD':   [self.baro_module.handle_message], # useless, will be adjusted
             'GLOBAL_POSITION_INT':   [self.baro_module.handle_message],
             # DVL-to-EKF: add self.dvl_module.handle_attitude to this list.
             'ATTITUDE': [self.attitude_module.handle_message],
+            'SERVO_OUTPUT_RAW': [self.servo_output_module.handle_message],
             'SCALED_PRESSURE2': [self.baro_module2.handle_message],
             'LOCAL_POSITION_NED': [self.local_position_module.handle_message]
         }
