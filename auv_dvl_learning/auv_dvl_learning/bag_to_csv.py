@@ -31,7 +31,7 @@ NEEDED = (IMU, DVL, PWM, BAT, DEPTH)
 COLUMNS = (['t', 'dt', 'ax', 'ay', 'az', 'gx', 'gy', 'gz', 'roll', 'pitch']
            + [f'pwm{i}' for i in range(1, 9)]
            + ['voltage', 'current', 'z', 'z_rate', 'altitude', 'valid',
-              'u', 'v', 'w', 'u_true', 'v_true', 'w_true'])
+              'u', 'v', 'w', 'u_true', 'v_true', 'w_true', 'yaw'])
 
 
 def read_bag(path):
@@ -87,6 +87,12 @@ def imu_values(m):
     return [a.x, a.y, a.z, g.x, g.y, g.z, roll, pitch]
 
 
+
+def imu_yaw(m):
+    q = m.orientation
+    return [math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y ** 2 + q.z ** 2))]
+
+
 def convert(path, out_dir, dvl_offset, min_depth):
     data = read_bag(path)
     missing = [n for n in NEEDED if not data[n]]
@@ -95,6 +101,7 @@ def convert(path, out_dir, dvl_offset, min_depth):
         return
 
     imu = Series(data[IMU], imu_values)
+    yaw = Series(data[IMU], imu_yaw)
     # Arm edilmeden once ArduSub 0 gonderebilir; durgun deger 1500'dur.
     pwm = Series(data[PWM], lambda m: [v if v > 0 else 1500.0 for v in m.position[:8]])
     bat = Series(data[BAT], lambda m: [m.voltage, m.current])
@@ -120,7 +127,7 @@ def convert(path, out_dir, dvl_offset, min_depth):
         valid = bool(m.beam_velocities_valid) and all(map(math.isfinite, (u, v, w)))
         rows.append([t, t - t0, *i, *p, *b, z[0], dep.slope(t - 0.5, t), m.altitude,
                      int(valid), *((u, v, w) if valid else ('', '', '')),
-                     *(tru.last(t, 0.1) or ('', '', ''))])
+                     *(tru.last(t, 0.1) or ('', '', '')), (yaw.last(t, 0.1) or [''])[0]])
 
     name = os.path.basename(os.path.normpath(path))
     out = os.path.join(out_dir or os.path.dirname(os.path.normpath(path)), name + '.csv')
