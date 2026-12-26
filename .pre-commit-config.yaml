@@ -15,7 +15,7 @@ repos:
       - id: debug-statements
       - id: check-added-large-files
         args: [--maxkb=5000]
-        exclude: ^auv_description/models/prototype_vehicle/meshes/sim\.obj$
+        exclude: ^auv_description/models/prototype_vehicle/meshes/vehicle_2026\.glb$
       - id: end-of-file-fixer
         files: \.(yml|yaml|xml|xacro|launch\.py|repos|toml|txt|cfg)$
       - id: mixed-line-ending

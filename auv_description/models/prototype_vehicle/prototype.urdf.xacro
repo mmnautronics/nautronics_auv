@@ -1,7 +1,29 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="prototype">
 
-  <xacro:include filename="macros/pipe_macro.xacro" />
+  <!-- 2026 vehicle, built from the SolidWorks STEP export.
+
+       Geometry, mass properties, buoyancy volumes, thruster poses, added mass
+       and damping all come from config/vehicle_2026.yaml, which
+       scripts/vehicle_model/generate_vehicle_model.py derives from the CAD.
+       Do not hand-tune numbers here: change the generator's assumptions and
+       regenerate (see scripts/vehicle_model/README.md).
+
+       base_link: x forward, y left, z up, origin at the centre of the
+       pressure hull. -->
+
+  <!-- thruster_model: w30 (CubeMars W30, the vehicle's thrusters), t200
+       (Blue Robotics T200) or gz (stock linear gz Thruster). battery_voltage:
+       supply voltage, V; 22.2 = 6S nominal (W30 table: 16-24 V). -->
+  <xacro:arg name="thruster_model" default="w30"/>
+  <xacro:arg name="battery_voltage" default="22.2"/>
+
+  <xacro:property name="thruster_model" value="$(arg thruster_model)"/>
+  <xacro:property name="cfg" value="$(find auv_description)/models/prototype_vehicle/config"/>
+  <xacro:property name="veh" value="${xacro.load_yaml(cfg + '/vehicle_2026.yaml')}"/>
+  <!-- Measured thrust table + per-thruster constants (scripts/vehicle_model). -->
+  <xacro:property name="thr" value="${xacro.load_yaml(cfg + '/' + thruster_model + '_performance.yaml') if thruster_model != 'gz' else None}"/>
+
   <xacro:include filename="macros/thruster_macro.xacro" />
   <xacro:include filename="macros/plugins.xacro" />
   <xacro:include filename="macros/imu_macro.xacro"/>
@@ -10,38 +32,73 @@
   <xacro:include filename="macros/rgbd_camera_macro.xacro" />
   <xacro:include filename="macros/dvl_macro.xacro" />
 
+  <!-- Buoyancy/collision primitives. The world's Buoyancy system computes the
+       displaced volume of EVERY collision of base_link and applies it at each
+       one's centroid, so these are sized to the real displacement of each part
+       (hull, end caps, thrusters, frame plates, brackets ...), not to its bounding
+       box. That gives the right total buoyancy, the right centre of buoyancy,
+       and a vehicle that breaks the surface part by part. -->
+  <xacro:macro name="collisions_from_list" params="items">
+    <xacro:if value="${len(items) > 0}">
+      <xacro:property name="c" value="${items[0]}"/>
+      <collision name="${c['name']}">
+        <origin xyz="${c['xyz'][0]} ${c['xyz'][1]} ${c['xyz'][2]}"
+                rpy="${c['rpy'][0]} ${c['rpy'][1]} ${c['rpy'][2]}"/>
+        <geometry>
+          <xacro:if value="${c['type'] == 'box'}">
+            <box size="${c['size'][0]} ${c['size'][1]} ${c['size'][2]}"/>
+          </xacro:if>
+          <xacro:if value="${c['type'] == 'cylinder'}">
+            <cylinder radius="${c['radius']}" length="${c['length']}"/>
+          </xacro:if>
+          <xacro:if value="${c['type'] == 'sphere'}">
+            <sphere radius="${c['radius']}"/>
+          </xacro:if>
+        </geometry>
+      </collision>
+      <xacro:collisions_from_list items="${items[1:]}"/>
+    </xacro:if>
+  </xacro:macro>
+
   <link name="base_link">
-    
+    <!-- Mass = displaced water - net_buoyancy_kg (a trimmed, slightly
+         positive vehicle); CoM straight under the CoB. See the generator. -->
     <inertial>
-      <origin xyz="0 0 -0.0114" rpy="0 0 0"/> 
-      <mass value="12.8"/> <inertia 
-        ixx="0.26" ixy="0" ixz="0" 
-        iyy="0.23" iyz="0" 
-        izz="0.37"/>    
+      <origin xyz="${veh['com'][0]} ${veh['com'][1]} ${veh['com'][2]}" rpy="0 0 0"/>
+      <mass value="${veh['mass']}"/>
+      <inertia ixx="${veh['inertia']['ixx']}" ixy="${veh['inertia']['ixy']}"
+               ixz="${veh['inertia']['ixz']}" iyy="${veh['inertia']['iyy']}"
+               iyz="${veh['inertia']['iyz']}" izz="${veh['inertia']['izz']}"/>
     </inertial>
 
-    <visual>
+    <visual name="vehicle_visual">
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://auv_description/models/prototype_vehicle/meshes/sim.obj"/>
+        <mesh filename="package://auv_description/models/prototype_vehicle/meshes/vehicle_2026.glb"/>
       </geometry>
     </visual>
 
-    <!-- This box is what the world's Buoyancy plugin displaces, so its VOLUME
-         sets net buoyancy (0.457*0.575*0.05 * 1000 = 13.14 kg vs 12.8 kg mass,
-         i.e. slightly positive) and its CENTROID is the centre of buoyancy.
-         z=0.0376 puts the CoB 0.049 m above the CoM at z=-0.0114 - the same
-         separation bluerov2_heavy/model.sdf uses (0.060 vs 0.011).
-         Was 0.376 (a dropped zero): that sat 20 cm above the hull's actual
-         top (the mesh ends at z=0.145), giving an 8x too stiff righting
-         moment and a vehicle that could never float to the surface. -->
-    <collision name="base_collision">
-      <origin xyz="0 0 0.0376" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.457 0.575 0.05"/>
-      </geometry>
-    </collision>
+    <xacro:collisions_from_list items="${veh['collisions']}"/>
   </link>
+
+  <!-- Fluid added mass (6x6, about the base_link origin). URDF has no tag for
+       it, so it rides along here and launch/gazebo.launch.py's URDF->SDF step
+       (scripts/urdf_to_sdf.py) moves it into base_link's <inertial>, where
+       the physics engine integrates it implicitly (stable, unlike the
+       Hydrodynamics plugin's explicit added-mass terms). -->
+  <gazebo reference="base_link">
+    <fluid_added_mass>
+      <xacro:property name="am" value="${veh['fluid_added_mass']}"/>
+      <xx>${am['xx']}</xx><xy>${am['xy']}</xy><xz>${am['xz']}</xz>
+      <xp>${am['xp']}</xp><xq>${am['xq']}</xq><xr>${am['xr']}</xr>
+      <yy>${am['yy']}</yy><yz>${am['yz']}</yz><yp>${am['yp']}</yp>
+      <yq>${am['yq']}</yq><yr>${am['yr']}</yr>
+      <zz>${am['zz']}</zz><zp>${am['zp']}</zp><zq>${am['zq']}</zq><zr>${am['zr']}</zr>
+      <pp>${am['pp']}</pp><pq>${am['pq']}</pq><pr>${am['pr']}</pr>
+      <qq>${am['qq']}</qq><qr>${am['qr']}</qr>
+      <rr>${am['rr']}</rr>
+    </fluid_added_mass>
+  </gazebo>
 
   <!-- Flight IMU. MUST NOT set an explicit topic. ArduPilotPlugin finds the
        sensor by name (<imuName>) but then computes the topic itself as
@@ -53,22 +110,19 @@
        instead. -->
   <xacro:add_imu name="imu_sensor" parent_link="base_link" update_rate="400.0"
                  x="0" y="0" z="0" r="${pi}" p="0" yaw="0" />
-                 
-  <xacro:add_imu name="vio_imu" parent_link="base_link" update_rate="50.0" topic="/imu0"
-                 frame_link="vio_imu_link" orientation_enu="true" add_noise="true" 
-                 x="0" y="0" z="0" r="0" p="0" yaw="0" />
-  <!-- <xacro:add_ping1d
-      name="ping1d_sonar"
-      parent_link="base_link"
-      topic="/sensors/sonar/front"
-      x="0.188254" y="-0.038661" z="0.09952"
-      r="0.0" p="0.0" yaw="0.0" /> -->
 
+  <xacro:add_imu name="vio_imu" parent_link="base_link" update_rate="50.0" topic="/imu0"
+                 frame_link="vio_imu_link" orientation_enu="true" add_noise="true"
+                 x="0" y="0" z="0" r="0" p="0" yaw="0" />
+
+  <!-- Cameras look out through the clear front window (x 0.204..0.209 m);
+       placed just in front of it so the render does not go through the
+       translucent window mesh. -->
   <xacro:add_camera
     name="front_camera"
     parent_link="base_link"
     topic="/camera/front"
-    x="0.177035" y="0.0" z="0.0"
+    x="0.212" y="0.0" z="0.0"
     r="0.0" p="0.0" yaw="0.0"
     color="Blue" />
 
@@ -76,60 +130,55 @@
     name="realsense"
     parent_link="base_link"
     topic="/sim/realsense"
-    x="0.177035" y="0.0" z="0.05"
+    x="0.212" y="0.0" z="0.05"
     r="0.0" p="0.0" yaw="0.0" />
 
-    <xacro:add_camera
+  <!-- Under the bottom plate (its underside is at z = -0.091), aft of the DVL. -->
+  <xacro:add_camera
     name="bottom_camera"
     parent_link="base_link"
     topic="/camera/bottom"
-    x="0.0" y="0.0" z="-0.043071"
+    x="-0.08" y="0.0" z="-0.100"
     r="0.0" p="1.57" yaw="0.0"
     color="Green" />
 
+  <!-- DVL-A50 puck bolted under the bottom plate. Its volume and mass are
+       counted by the generator (DVL_POS there must match). -->
   <xacro:add_dvl
     name="dvl"
     parent_link="base_link"
     topic="/model/prototype_vehicle/dvl"
     update_rate="8"
-    x="0.0" y="0.0" z="-0.15"
+    x="0.0" y="0.0" z="-0.111"
     r="0.0" p="0.0" yaw="0.0" />
 
-  <xacro:add_thruster id="1" x="0.2201"  y="-0.1126" z="-0.0224" r="-1.571" p="1.571" yaw="-0.785" prop_type="ccw" coeff="0.02" />
-  <xacro:add_thruster id="2" x="0.2201"  y="0.1126"  z="-0.0224" r="-1.571" p="1.571" yaw="-2.356" prop_type="ccw" coeff="0.02" />
-  <xacro:add_thruster id="3" x="-0.2201" y="-0.1126" z="-0.0224" r="-1.571" p="1.571" yaw="0.785"  prop_type="cw"  coeff="-0.02" />
-  <xacro:add_thruster id="4" x="-0.2201" y="0.1126"  z="-0.0224" r="-1.571" p="1.571" yaw="2.356"  prop_type="cw"  coeff="-0.02" />
-  
-  <xacro:add_thruster id="5" x="0.0884"  y="-0.2126" z="0.0056"  r="0" p="0" yaw="0" prop_type="ccw" coeff="0.02" />
-  <xacro:add_thruster id="6" x="0.0884"  y="0.2126"  z="0.0056"  r="0" p="0" yaw="0" prop_type="cw"  coeff="-0.02" />
-  <xacro:add_thruster id="7" x="-0.0884" y="-0.2126" z="0.0056"  r="0" p="0" yaw="0" prop_type="cw"  coeff="-0.02" />
-  <xacro:add_thruster id="8" x="-0.0884" y="0.2126"  z="0.0056"  r="0" p="0" yaw="0" prop_type="ccw" coeff="0.02" />
+  <!-- Eight CubeMars W30s, numbered like ArduSub's vectored-6DOF frame. -->
+  <xacro:macro name="thrusters_from_list" params="items id">
+    <xacro:if value="${len(items) > 0}">
+      <xacro:add_thruster id="${id}" xyz="${items[0]['xyz']}" axis="${items[0]['axis']}"
+                          prop_type="${items[0]['prop']}" thruster_model="${thruster_model}"
+                          voltage="$(arg battery_voltage)"/>
+      <xacro:thrusters_from_list items="${items[1:]}" id="${id + 1}"/>
+    </xacro:if>
+  </xacro:macro>
+  <xacro:thrusters_from_list items="${veh['thrusters']}" id="1"/>
 
-<gazebo reference="base_link">
-    <self_collide>true</self_collide>
+  <gazebo>
+    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
+      <parent_link>base_link</parent_link>
+      <child_model>torpedo_model1</child_model>
+      <child_link>torpedo_body</child_link>
+      <detach_topic>/torpedo/fire1</detach_topic>
+    </plugin>
   </gazebo>
 
   <gazebo>
     <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
       <parent_link>base_link</parent_link>
-      
-      <child_model>torpedo_model1</child_model>
-      <child_link>torpedo_body</child_link>
-      
-      <detach_topic>/torpedo/fire1</detach_topic>
-    </plugin>
-  </gazebo>
-
-    <gazebo>
-    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
-      <parent_link>base_link</parent_link>
-      
       <child_model>torpedo_model2</child_model>
       <child_link>torpedo_body</child_link>
-      
       <detach_topic>/torpedo/fire2</detach_topic>
     </plugin>
   </gazebo>
-
 
 </robot>

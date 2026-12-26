@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <ambient>0.4 0.4 0.4 1.0</ambient>
       <sky><clouds><speed>12</speed></clouds></sky>
       <shadows>false</shadows>
+      <grid>false</grid>
     </scene>
 
     <include><uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun</uri></include>
@@ -156,6 +157,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 
+    <!-- Visible water surface at z = 0 (visual only). -->
+    <include>
+      <uri>model://water_surface_large</uri>
+      <name>water_surface</name>
+      <pose>0 0 0 0 0 0</pose>
+    </include>
+
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"></plugin>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"></plugin>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"></plugin>
@@ -179,6 +187,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       </graded_buoyancy>
       <!-- Enable by model name -->
       <enable>prototype_vehicle</enable>
+      <enable>torpedo_model1</enable>
+      <enable>torpedo_model2</enable>
     </plugin>
 
   </world>

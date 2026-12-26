@@ -1109,18 +1109,6 @@
          surface (z=0, matching the world's graded_buoyancy density
          switch), inset slightly from the walls to avoid z-fighting. -->
     <link name="water_link">
-      <visual name="water_visual">
-        <pose>0 0 -1.065 0 0 0</pose>
-        <geometry>
-          <box><size>24.1 49.1 2.13</size></box>
-        </geometry>
-        <transparency>0.55</transparency>
-        <material>
-          <ambient>0.0 0.25 0.35 1</ambient>
-          <diffuse>0.0 0.35 0.5 1</diffuse>
-          <specular>0.3 0.4 0.4 1</specular>
-        </material>
-      </visual>
     </link>
 
   </model>

@@ -221,6 +221,21 @@ apt list --installed 2>/dev/null | grep -E 'ros-humble-ros-(gz|ign)'   # must pr
 ros2 launch ros_gz_sim gz_sim.launch.py gz_args:=shapes.sdf           # Gazebo Harmonic opens
 ```
 
+## 6. Vehicle thruster plugin
+
+`auv_description` builds a gz-sim plugin for the vehicle's thrusters
+(`TableThruster`, driven by the CubeMars W30's measured table). It needs `libgz-sim8-dev`, which step 4 installed. If CMake
+warns `gz-sim8 development files not found: skipping table_thruster_system`,
+install it and rebuild `auv_description`. Until then, launch with `thruster_model:=gz` to
+use Gazebo's own linear thruster instead.
+
+**Check** (after building and sourcing the workspace):
+
+```bash
+ls $(ros2 pkg prefix auv_description)/lib/libtable_thruster_system.so
+ros2 launch auv_description gazebo.launch.py gui:=false   # the log shows no "Failed to load system plugin"
+```
+
 ## Final `~/.bashrc`
 
 After all steps, the end of your `~/.bashrc` should look like this. **The order matters**: each `source` line builds on the one above it.

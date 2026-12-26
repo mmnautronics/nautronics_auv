@@ -1,23 +1,72 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
+  <!-- Needs the properties veh (config/vehicle_2026.yaml) and thruster_model
+       from prototype.urdf.xacro. -->
+
+  <xacro:macro name="ardupilot_channel" params="ch">
+    <xacro:property name="n" value="${ch + 1}"/>
+    <control channel="${ch}">
+      <jointName>thruster${n}_joint</jointName>
+      <servo_min>1100</servo_min>
+      <servo_max>1900</servo_max>
+      <type>COMMAND</type>
+      <!-- cmd = multiplier * ((pwm - servo_min) / (servo_max - servo_min) + offset)
+           w30/t200: multiplier 800, offset -0.5  ->  cmd = pwm - 1500 (us),
+                 which TableThruster turns into thrust from the measured table.
+           gz:   multiplier 100, offset -0.5  ->  +-50 N, linear. -->
+      <xacro:if value="${thruster_model != 'gz'}">
+        <cmd_topic>/model/prototype_vehicle/thruster${n}/cmd_pwm</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>800</multiplier>
+      </xacro:if>
+      <xacro:if value="${thruster_model == 'gz'}">
+        <cmd_topic>/model/prototype_vehicle/joint/thruster${n}_joint/cmd_thrust</cmd_topic>
+        <offset>-0.5</offset>
+        <multiplier>100</multiplier>
+      </xacro:if>
+    </control>
+    <xacro:if value="${ch &lt; 7}">
+      <xacro:ardupilot_channel ch="${ch + 1}"/>
+    </xacro:if>
+  </xacro:macro>
+
+  <!-- One Hydrodynamics parameter per entry of veh['damping_cross']. -->
+  <xacro:macro name="cross_damping" params="items">
+    <xacro:if value="${len(items) > 0}">
+      <xacro:element xacro:name="${items[0]['name']}">${items[0]['value']}</xacro:element>
+      <xacro:cross_damping items="${items[1:]}"/>
+    </xacro:if>
+  </xacro:macro>
+
   <gazebo>
+    <!-- Fossen-style damping, coefficients from the CAD (see
+         scripts/vehicle_model/README.md): quadratic drag from the projected
+         areas, linear terms from a measured BlueROV2 crossover speed. Added
+         mass is NOT set here: in Harmonic the plugin's added-mass terms are
+         integrated explicitly and go unstable on a vehicle this light. It is
+         set as <fluid_added_mass> on base_link (see prototype.urdf.xacro),
+         which the physics engine integrates implicitly; this plugin still
+         reads it for the Coriolis/centripetal terms. -->
     <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
       <link_name>base_link</link_name>
       <water_density>1000.0</water_density>
-      
-      <xDotU>0</xDotU> <yDotV>0</yDotV> <zDotW>0</zDotW>
-      <kDotP>0</kDotP> <mDotQ>0</mDotQ> <nDotR>0</nDotR>
-      
-      <xU>-5.0</xU> <yV>-5.0</yV> <zW>-5.0</zW>
-      <kP>-5.0</kP> <mQ>-5.0</mQ> <nR>-5.0</nR>
-
-      <xUabsU>-58.42</xUabsU>
-      <yVabsV>-55.137</yVabsV>
-      <zWabsW>-124.818</zWabsW>
-      <kPabsP>-4.0</kPabsP>
-      <mQabsQ>-4.0</mQabsQ>
-      <nRabsR>-4.0</nRabsR>
+      <xU>${veh['damping_linear']['xU']}</xU>
+      <yV>${veh['damping_linear']['yV']}</yV>
+      <zW>${veh['damping_linear']['zW']}</zW>
+      <kP>${veh['damping_linear']['kP']}</kP>
+      <mQ>${veh['damping_linear']['mQ']}</mQ>
+      <nR>${veh['damping_linear']['nR']}</nR>
+      <xUabsU>${veh['damping_quadratic']['xUabsU']}</xUabsU>
+      <yVabsV>${veh['damping_quadratic']['yVabsV']}</yVabsV>
+      <zWabsW>${veh['damping_quadratic']['zWabsW']}</zWabsW>
+      <kPabsP>${veh['damping_quadratic']['kPabsP']}</kPabsP>
+      <mQabsQ>${veh['damping_quadratic']['mQabsQ']}</mQabsQ>
+      <nRabsR>${veh['damping_quadratic']['nRabsR']}</nRabsR>
+      <!-- Lift of the side/flat plates, proportional to speed: resists
+           sideslip and damps turning, balancing the Munk moment that the
+           added mass produces (generate_vehicle_model.py plate_lift_terms). -->
+      <xacro:cross_damping items="${veh.get('damping_cross', [])}"/>
     </plugin>
 
     <plugin name="ArduPilotPlugin" filename="libArduPilotPlugin.so">
@@ -28,20 +77,12 @@
       <modelXYZToAirplaneXForwardZDown>0 0 0 3.142 0 0</modelXYZToAirplaneXForwardZDown>
       <gazeboXYZToNED>0 0 0 3.142 0 1.571</gazeboXYZToNED>
       <imuName>imu_sensor</imuName>
-      
-      <control channel="0"><jointName>thruster1_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster1_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="1"><jointName>thruster2_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster2_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="2"><jointName>thruster3_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster3_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="3"><jointName>thruster4_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster4_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="4"><jointName>thruster5_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster5_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="5"><jointName>thruster6_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster6_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="6"><jointName>thruster7_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster7_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
-      <control channel="7"><jointName>thruster8_joint</jointName><servo_min>1100</servo_min><servo_max>1900</servo_max><type>COMMAND</type><cmd_topic>/model/prototype_vehicle/joint/thruster8_joint/cmd_thrust</cmd_topic><offset>-0.5</offset><multiplier>100</multiplier></control>
+      <xacro:ardupilot_channel ch="0"/>
     </plugin>
 
     <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
       <update_rate>50</update_rate>
-      <topic>joint_states</topic> 
+      <topic>joint_states</topic>
     </plugin>
 
     <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
@@ -49,7 +90,7 @@
       <robot_base_frame>base_link_gt</robot_base_frame>
       <dimensions>3</dimensions>
       <odom_publish_frequency>50</odom_publish_frequency>
-      <tf_topic>/model/prototype_vehicle/tf</tf_topic> 
+      <tf_topic>/model/prototype_vehicle/tf</tf_topic>
     </plugin>
   </gazebo>
 

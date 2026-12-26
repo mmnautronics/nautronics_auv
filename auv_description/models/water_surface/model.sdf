@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!--
+  Water surface for the 25 x 50 m competition pool (include at the pool's pose). Visual only: buoyancy comes from the world's Buoyancy system
+  (density change at z = 0), this just makes the surface visible - from above
+  as a tinted sheet and, more importantly, from the vehicle's cameras below,
+  where a real pool's surface reflects and caps the view.
+  A thin box rather than a plane so both faces render. It is the only water
+  visual: the pool model used to have a water-volume box whose top face sat
+  exactly here, and the two z-fought and swapped
+  draw order as the camera moved. 1 cm below z = 0 for the same reason.
+-->
+<sdf version="1.9">
+  <model name="water_surface">
+    <static>true</static>
+    <link name="link">
+      <visual name="surface">
+        <pose>0 0 -0.01 0 0 0</pose>
+        <cast_shadows>false</cast_shadows>
+        <transparency>0.6</transparency>
+        <geometry>
+          <box><size>25 50 0.002</size></box>
+        </geometry>
+        <material>
+          <ambient>0.15 0.50 0.60 1</ambient>
+          <diffuse>0.25 0.68 0.78 1</diffuse>
+          <specular>0.9 0.9 0.9 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.0</metalness>
+              <roughness>0.05</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
