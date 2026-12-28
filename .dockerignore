@@ -1,0 +1,5 @@
+# The image build only needs the manifests, docker/ and nautronics.repos.
+*
+!docker/
+!nautronics.repos
+!*/package.xml

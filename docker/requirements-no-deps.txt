@@ -1,0 +1,4 @@
+# Installed with --no-deps: their dependencies would replace the CUDA builds of
+# torch and opencv. What they really need is listed in requirements.txt.
+ultralytics==8.4.76
+ultralytics-thop==2.0.20
