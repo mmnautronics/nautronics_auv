@@ -27,6 +27,8 @@ fi
 on_jetson "git switch -q '$BRANCH'"
 
 # Not in git, because of .gitignore
-rsync -rt -e "${SSH[*]}" --ignore-missing-args "$MODELS"/ "$TARGET:$DEST/$MODELS/"
+if [[ -d $MODELS ]]; then
+    rsync -rt -e "${SSH[*]}" "$MODELS"/ "$TARGET:$DEST/$MODELS/"
+fi
 echo "The Jetson is on '$BRANCH': $(on_jetson 'git log -1 --format="%h %s"')"
 echo "Run 'auv build' there if files, launch files, configs or messages changed."
