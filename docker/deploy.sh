@@ -10,7 +10,7 @@ if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
     echo "note: uncommitted changes on this computer are NOT sent; commit them first." >&2
 fi
 
-on_jetson "test -d .git || git init -q -b none"
+"${SSH[@]}" "$TARGET" "mkdir -p $DEST && cd $DEST && { test -d .git || git init -q -b none; }"
 fix_owner
 if [[ -n $(on_jetson "git status --porcelain --untracked-files=no") ]]; then
     echo "The Jetson has uncommitted changes. Commit them there and run docker/fetch.sh first." >&2
