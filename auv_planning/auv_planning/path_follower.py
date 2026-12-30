@@ -18,8 +18,11 @@ import time
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile
 
 from auv_interfaces.action import FollowPath
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Path as PathMsg
 from auv_planning.path import Path
 from auv_planning.waypoint_follower import WaypointFollower, run, wrap_angle
 
@@ -40,6 +43,9 @@ class PathFollower(WaypointFollower):
         self.active_goal = None
         self.following = False
         self.lock = threading.Lock()
+        self.path_pub = self.create_publisher(
+            PathMsg, '/path_follower/path',
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
         self.action_server = ActionServer(
             self, FollowPath, 'follow_path',
@@ -68,6 +74,16 @@ class PathFollower(WaypointFollower):
         for i, p in enumerate(pts, start=1):
             self.get_logger().info(f'  {i}: ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f})')
 
+    def publish_path(self, points):
+        msg = PathMsg()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'odom'
+        for x, y, z in points:
+            pose = PoseStamped(header=msg.header)
+            pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = x, y, z
+            msg.poses.append(pose)
+        self.path_pub.publish(msg)
+
     def start_path(self, points, heading_mode, final_yaw):
         x, y, z, yaw = self.pose
         with self.lock:
@@ -75,6 +91,7 @@ class PathFollower(WaypointFollower):
             self.heading_mode = heading_mode
             self.final_yaw = final_yaw
             self.reached = False
+            self.publish_path(self.path.points)
 
     def on_goal_reached(self):
         pass
@@ -86,6 +103,7 @@ class PathFollower(WaypointFollower):
         self.following = False
         with self.lock:
             self.path = None
+            self.publish_path([])
 
     def get_target(self):
         finished = False
@@ -107,6 +125,7 @@ class PathFollower(WaypointFollower):
                 cyaw = self.final_yaw
             if self.path.done and self.reached:
                 self.path = None
+                self.publish_path([])
                 finished = True
         if event is not None:
             kind, i = event
