@@ -36,6 +36,7 @@ setup(
         'universal_yolo_node = auv_vision.universal_yolo_node:main',
         'gate_estimation_node = auv_vision.gate_estimation_node:main',
         'slalom_layer_detector = auv_vision.slalom_layer_detector:main',
+        'mission_map = auv_vision.mission_map_node:main',
     ],
 	},
 )
