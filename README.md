@@ -6,6 +6,7 @@
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Running on the vehicle](docker/README.md)
 - [Packages](#packages)
 
 
@@ -109,6 +110,11 @@ SITL is connected when it stops printing `No JSON sensor message received`.
 
 
 See [auv_description](auv_description/README.md) for the other worlds and launch arguments.
+
+### Vehicle
+
+On the Jetson everything runs in a container: `auv up`, then `auv shell`.
+See [docker/README.md](docker/README.md).
 
 ## Development & CI
 

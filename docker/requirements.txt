@@ -1,0 +1,17 @@
+# Python packages of the vehicle image, installed in /opt/venv.
+# torch, torchvision, tensorrt, numpy and opencv come from the base image.
+bluerobotics-ping==0.2.5
+lap==0.5.13
+matplotlib==3.10.9
+netifaces==0.11.0
+pandas==2.3.3
+polars==1.42.0
+psutil==7.2.2
+pydot==4.0.1  # py_trees; the apt package is not visible in the venv
+pymavlink==2.4.49
+pyserial==3.5
+PyYAML==6.0.3
+requests==2.33.1
+rosbags==0.11.3
+scipy==1.15.3
+seaborn==0.13.2

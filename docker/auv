@@ -1,0 +1,80 @@
+#!/bin/bash
+# Runs the vehicle software in its container, on the Jetson. See docker/README.md
+set -euo pipefail
+
+IMAGE=${AUV_IMAGE:-nautronics:v3}
+NAME=auv
+REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+DATA=${AUV_DATA:-$HOME/auv_data}
+
+usage() {
+    cat <<USAGE
+usage: auv <command>
+
+  up            start the container and build the workspace
+  shell         open a terminal in it (as many as you like)
+  run CMD...    run one command in it, e.g. auv run ros2 topic list
+  build [ARGS]  build our packages after a change (extra args go to colcon)
+  test          check GPU, Python, ROS and camera software
+  status        show whether it is running
+  down          stop and remove the container
+  clean         remove the build results; the next 'auv up' builds everything
+  image         build the Docker image (only when dependencies change)
+USAGE
+}
+
+running() { [[ $(docker inspect -f '{{.State.Running}}' $NAME 2>/dev/null) == true ]]; }
+
+need_running() { running || { echo "The container is not running. Start it with: auv up" >&2; exit 1; }; }
+
+in_container() {
+    local tty=(-i)
+    if [[ -t 0 && -t 1 ]]; then tty=(-it); fi
+    docker exec "${tty[@]}" $NAME /entrypoint.sh "$@"
+}
+
+start() {
+    if running; then return; fi
+    docker rm $NAME >/dev/null 2>&1 || true
+    mkdir -p "$DATA"
+    local extra=()
+    # CSI cameras and a display, when the host has them
+    if [[ -S /tmp/argus_socket ]]; then extra+=(-v /tmp/argus_socket:/tmp/argus_socket); fi
+    if [[ -n ${DISPLAY:-} ]]; then extra+=(-e "DISPLAY=$DISPLAY" -v /tmp/.X11-unix:/tmp/.X11-unix); fi
+    # privileged and /dev: cameras, Pixhawk and I2C can be plugged in at any time
+    # network and ipc host: ROS 2 discovery and shared memory
+    docker run -d --name $NAME --init --restart unless-stopped \
+        --runtime nvidia --privileged --network host --ipc host \
+        -v /dev:/dev \
+        -v "$REPO":/workspace/src/nautronics_auv \
+        -v auv_build:/workspace/build \
+        -v auv_install:/workspace/install \
+        -v auv_log:/workspace/log \
+        -v "$DATA":/data \
+        -e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}" \
+        "${extra[@]}" "$IMAGE" >/dev/null
+    echo "Container '$NAME' started."
+}
+
+build() {
+    in_container colcon build --symlink-install --cmake-args -DBUILD_TESTING=OFF "$@"
+}
+
+cmd=${1:-help}
+shift || true
+case $cmd in
+    up)     start; build; echo "Ready. Open a terminal with: auv shell" ;;
+    shell)  need_running; in_container bash ;;
+    run)    need_running; in_container "$@" ;;
+    build)  need_running; build "$@" ;;
+    test)   need_running; in_container python3 /opt/auv/smoke_test.py ;;
+    status) docker ps -a --filter "name=^/$NAME\$" --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}' ;;
+    down)   docker rm -f $NAME >/dev/null && echo "Container '$NAME' removed." ;;
+    clean)
+        if running; then echo "Stop it first: auv down" >&2; exit 1; fi
+        docker rm $NAME >/dev/null 2>&1 || true
+        docker volume rm -f auv_build auv_install auv_log ;;
+    image)  docker build -t "$IMAGE" -f "$REPO/docker/Dockerfile" "$REPO" ;;
+    help|-h|--help) usage ;;
+    *)      usage >&2; exit 1 ;;
+esac
